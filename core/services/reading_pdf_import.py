@@ -1,0 +1,418 @@
+"""Reading PDF → Gemini → Test / ReadingPassage / Question import."""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from django.db import transaction
+
+from core.models import Category, Question, ReadingPassage, Test
+from core.services import ai_practice as ap
+
+VALID_QUESTION_TYPES = {t[0] for t in Question.QUESTION_TYPES}
+READING_TYPES = VALID_QUESTION_TYPES - {'essay', 'notes_completion'}
+
+SPLIT_RE = re.compile(
+    r'^(?:\s*)(?:academic\s+)?(?:ielts\s+)?(?:reading\s+)?test\s+(\d+)\b'
+    r'|^(?:\s*)reading\s+passage\s+1\b',
+    re.IGNORECASE | re.MULTILINE,
+)
+
+IMPORT_PROMPT = """You are an IELTS Academic Reading test parser.
+Extract EVERY complete Reading test from the PDF text below.
+
+Return ONLY valid JSON with this shape:
+{
+  "tests": [
+    {
+      "title": "short title for the test",
+      "difficulty": "easy|medium|hard",
+      "passages": [
+        {"order": 1, "title": "Passage 1 — optional theme", "text": "full passage body"}
+      ],
+      "questions": [
+        {
+          "order": 1,
+          "part": 1,
+          "question_type": "mcq|true_false_not_given|yes_no_not_given|fill_blank|summary_completion|sentence_completion|table_completion|short_answer|matching_headings|matching_sentences|matching_features|matching_info|classification|list_selection|summary_box|true_false",
+          "question_text": "prompt shown to the student",
+          "instruction": "optional instruction e.g. ONE WORD ONLY",
+          "options": ["A text", "B text"],
+          "correct_answer": "a or TRUE or short string",
+          "correct_answers": ["list", "for", "blanks"],
+          "items": [{"id": "14", "text": "item"}],
+          "headings": [{"id": "i", "text": "heading"}],
+          "matching_correct": {"14": "ii"}
+        }
+      ]
+    }
+  ]
+}
+
+Rules:
+- Prefer 3 passages (orders 1-3) and questions numbered ~1-40 with part 1/2/3 (orders 1-13 / 14-26 / 27-40).
+- If the document has multiple full tests, return multiple objects in "tests".
+- Preserve passage text faithfully; do not invent missing answers — leave correct_answer empty if unknown.
+- question_type must be from the allowed list.
+- For TFNG/YNNG use options TRUE/FALSE/NOT GIVEN or YES/NO/NOT GIVEN and correct_answer as that word or a/b/c.
+- For MCQ use letter correct_answer (a/b/c/d...).
+- For fill/summary/sentence/table use correct_answers array in blank order.
+- For matching_* put items, headings/options, and matching_correct map.
+
+PDF TEXT:
+"""
+
+
+def extract_pdf_text(file_obj) -> str:
+    """Extract plain text from an uploaded PDF file-like object."""
+    try:
+        from pypdf import PdfReader
+    except ImportError as exc:
+        raise ValueError('pypdf o‘rnatilmagan. requirements.txt ni yangilab pip install qiling.') from exc
+
+    reader = PdfReader(file_obj)
+    chunks: list[str] = []
+    for i, page in enumerate(reader.pages):
+        try:
+            text = page.extract_text() or ''
+        except Exception:
+            text = ''
+        text = text.strip()
+        if text:
+            chunks.append(f'--- PAGE {i + 1} ---\n{text}')
+    joined = '\n\n'.join(chunks).strip()
+    if len(joined) < 80:
+        raise ValueError('PDF dan matn olinmadi (skaner/OCR kerak yoki fayl bo‘sh).')
+    return joined
+
+
+def _split_into_segments(full_text: str) -> list[str]:
+    """Heuristic split so each Gemini call stays focused on one test when possible."""
+    matches = list(SPLIT_RE.finditer(full_text))
+    if len(matches) < 2:
+        return [full_text]
+    # Prefer splits that look like "Test N" (group 1 present)
+    test_starts = [m for m in matches if m.group(1)]
+    if len(test_starts) >= 2:
+        starts = test_starts
+    else:
+        starts = matches
+    segments = []
+    for i, m in enumerate(starts):
+        end = starts[i + 1].start() if i + 1 < len(starts) else len(full_text)
+        part = full_text[m.start():end].strip()
+        if len(part) > 80:
+            segments.append(part)
+    return segments or [full_text]
+
+
+def _normalize_question_type(raw: str) -> str:
+    t = (raw or '').strip().lower().replace(' ', '_').replace('-', '_')
+    aliases = {
+        'tfng': 'true_false_not_given',
+        'true_false_ng': 'true_false_not_given',
+        't_f_ng': 'true_false_not_given',
+        'ynng': 'yes_no_not_given',
+        'yes_no_ng': 'yes_no_not_given',
+        'multiple_choice': 'mcq',
+        'multiplechoice': 'mcq',
+        'gap_fill': 'fill_blank',
+        'gapfill': 'fill_blank',
+        'completion': 'summary_completion',
+        'matching_heading': 'matching_headings',
+        'heading_matching': 'matching_headings',
+        'matching_paragraph': 'matching_info',
+        'matching_information': 'matching_info',
+        'sentence_ending': 'matching_sentences',
+        'matching_sentence_endings': 'matching_sentences',
+    }
+    t = aliases.get(t, t)
+    if t not in READING_TYPES:
+        return 'short_answer'
+    return t
+
+
+def _call_parse(segment: str) -> list[dict]:
+    prompt = IMPORT_PROMPT + segment[:120000]
+    models = list(ap._gemini_model_chain(ap._model_name()) or [])[:3]
+    if not models:
+        raise ValueError('PDF parse muvaffaqiyatsiz: Gemini model topilmadi')
+    last_err: Exception | None = None
+    for model in models:
+        try:
+            data = ap._call_gemini_json(
+                prompt,
+                model=model,
+                timeout=120,
+                temperature=0.2,
+                max_output_tokens=16384,
+                disable_thinking=True,
+            )
+            tests = data.get('tests')
+            if isinstance(tests, list) and tests:
+                return [t for t in tests if isinstance(t, dict)]
+            # Single-test shape fallback
+            if isinstance(data.get('passages'), list) or isinstance(data.get('questions'), list):
+                return [data]
+            last_err = ValueError('Gemini tests[] qaytarmadi')
+        except Exception as exc:
+            last_err = exc
+            continue
+    raise ValueError(f'PDF parse muvaffaqiyatsiz: {last_err}')
+
+
+def parse_reading_pdf_text(full_text: str) -> list[dict]:
+    """Parse PDF text into a list of raw test dicts from Gemini."""
+    segments = _split_into_segments(full_text)
+    collected: list[dict] = []
+    # If many tiny segments, just send whole text once
+    if len(segments) > 6:
+        segments = [full_text]
+    for seg in segments:
+        collected.extend(_call_parse(seg))
+    # Deduplicate by title+first passage snippet
+    seen = set()
+    unique = []
+    for t in collected:
+        title = (t.get('title') or '').strip().lower()
+        passages = t.get('passages') if isinstance(t.get('passages'), list) else []
+        snip = ''
+        if passages and isinstance(passages[0], dict):
+            snip = (passages[0].get('text') or '')[:80].strip().lower()
+        key = (title, snip)
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(t)
+    if not unique:
+        raise ValueError('PDF dan Reading test topilmadi.')
+    return unique
+
+
+def _letter_for_index(i: int) -> str:
+    return chr(ord('a') + i) if 0 <= i < 26 else str(i)
+
+
+def _build_question_fields(raw: dict, *, fallback_order: int) -> dict[str, Any]:
+    q_type = _normalize_question_type(str(raw.get('question_type') or 'short_answer'))
+    try:
+        order = int(raw.get('order') or fallback_order)
+    except (TypeError, ValueError):
+        order = fallback_order
+    try:
+        part = int(raw.get('part') or (1 if order <= 13 else 2 if order <= 26 else 3))
+    except (TypeError, ValueError):
+        part = 1
+    part = max(1, min(3, part))
+
+    question_text = str(raw.get('question_text') or '').strip()
+    instruction = str(raw.get('instruction') or '').strip()
+    options_json: dict[str, Any] = {'part': part}
+    if instruction:
+        options_json['instruction'] = instruction
+
+    option_a = option_b = option_c = option_d = ''
+    correct_answer = str(raw.get('correct_answer') or '').strip()
+    correct_answer_json: list = []
+    max_choices = 1
+
+    raw_options = raw.get('options')
+    if isinstance(raw_options, list) and raw_options:
+        cleaned_opts = []
+        for i, opt in enumerate(raw_options):
+            if isinstance(opt, dict):
+                letter = str(opt.get('letter') or _letter_for_index(i)).strip().lower()[:1]
+                text = str(opt.get('text') or '').strip()
+            else:
+                letter = _letter_for_index(i)
+                text = str(opt).strip()
+                # strip leading "A) " / "A. "
+                text = re.sub(r'^[A-Ha-h][\)\.\:]\s*', '', text)
+            if text:
+                cleaned_opts.append({'letter': letter or _letter_for_index(i), 'text': text})
+        if cleaned_opts:
+            options_json['options'] = cleaned_opts
+            if len(cleaned_opts) >= 1:
+                option_a = cleaned_opts[0]['text'][:500]
+            if len(cleaned_opts) >= 2:
+                option_b = cleaned_opts[1]['text'][:500]
+            if len(cleaned_opts) >= 3:
+                option_c = cleaned_opts[2]['text'][:500]
+            if len(cleaned_opts) >= 4:
+                option_d = cleaned_opts[3]['text'][:500]
+
+    if q_type in ('true_false_not_given', 'yes_no_not_given', 'true_false'):
+        if q_type == 'yes_no_not_given':
+            defaults = [('a', 'YES'), ('b', 'NO'), ('c', 'NOT GIVEN')]
+        elif q_type == 'true_false':
+            defaults = [('a', 'TRUE'), ('b', 'FALSE')]
+        else:
+            defaults = [('a', 'TRUE'), ('b', 'FALSE'), ('c', 'NOT GIVEN')]
+        if not options_json.get('options'):
+            options_json['options'] = [{'letter': a, 'text': b} for a, b in defaults]
+            option_a, option_b = defaults[0][1], defaults[1][1]
+            option_c = defaults[2][1] if len(defaults) > 2 else ''
+        # normalize correct to letter if word given
+        ca_up = correct_answer.upper().replace('_', ' ')
+        for opt in options_json.get('options') or []:
+            if ca_up == str(opt.get('text', '')).upper() or ca_up == str(opt.get('letter', '')).upper():
+                correct_answer = str(opt.get('letter') or 'a').lower()
+                break
+
+    answers = raw.get('correct_answers')
+    if isinstance(answers, list) and answers:
+        correct_answer_json = [str(a).strip() for a in answers if str(a).strip()]
+        options_json['blanks_count'] = len(correct_answer_json)
+        if not correct_answer and len(correct_answer_json) == 1:
+            correct_answer = correct_answer_json[0][:10]
+
+    items = raw.get('items')
+    headings = raw.get('headings')
+    matching_correct = raw.get('matching_correct')
+    if q_type.startswith('matching') or q_type in ('classification', 'list_selection'):
+        if isinstance(items, list):
+            options_json['items'] = [
+                {
+                    'id': str(it.get('id') if isinstance(it, dict) else i + 1),
+                    'text': str(it.get('text') if isinstance(it, dict) else it),
+                }
+                for i, it in enumerate(items)
+            ]
+        if isinstance(headings, list):
+            key = 'headings' if q_type == 'matching_headings' else 'options'
+            options_json[key] = [
+                {
+                    'id': str(h.get('id') if isinstance(h, dict) else _letter_for_index(i)),
+                    'text': str(h.get('text') if isinstance(h, dict) else h),
+                }
+                for i, h in enumerate(headings)
+            ]
+        if isinstance(matching_correct, dict):
+            correct_answer_json = [
+                {'item': str(k), 'answer': str(v)}
+                for k, v in matching_correct.items()
+            ]
+        elif isinstance(matching_correct, list):
+            correct_answer_json = matching_correct
+
+    return {
+        'order': order,
+        'question_type': q_type,
+        'question_text': question_text,
+        'option_a': option_a,
+        'option_b': option_b,
+        'option_c': option_c,
+        'option_d': option_d,
+        'correct_answer': correct_answer[:10] if correct_answer else '',
+        'correct_answer_json': correct_answer_json,
+        'options_json': options_json,
+        'max_choices': max_choices,
+        'points': 1,
+    }
+
+
+def _usable_passages(raw: dict) -> list[dict]:
+    passages = raw.get('passages') if isinstance(raw.get('passages'), list) else []
+    usable = []
+    for pi, p in enumerate(passages, start=1):
+        if not isinstance(p, dict):
+            continue
+        text = str(p.get('text') or '').strip()
+        if not text:
+            continue
+        try:
+            order = int(p.get('order') or pi)
+        except (TypeError, ValueError):
+            order = pi
+        usable.append({
+            'order': max(1, order),
+            'title': str(p.get('title') or f'Passage {order}')[:255],
+            'text': text,
+        })
+    return usable
+
+
+def _usable_questions(raw: dict) -> list[dict]:
+    questions = raw.get('questions') if isinstance(raw.get('questions'), list) else []
+    out = []
+    for qi, q in enumerate(questions, start=1):
+        if not isinstance(q, dict):
+            continue
+        q_text = str(q.get('question_text') or '').strip()
+        has_payload = bool(
+            q_text
+            or (isinstance(q.get('options'), list) and q.get('options'))
+            or (isinstance(q.get('items'), list) and q.get('items'))
+            or (isinstance(q.get('correct_answers'), list) and q.get('correct_answers'))
+            or q.get('matching_correct')
+        )
+        if not has_payload:
+            continue
+        out.append(_build_question_fields(q, fallback_order=qi))
+    return out
+
+
+def persist_imported_tests(
+    raw_tests: list[dict],
+    *,
+    category: Category,
+    default_difficulty: str = 'medium',
+    title_prefix: str = '',
+) -> list[Test]:
+    """Create inactive Reading tests with passages and questions.
+
+    Reading import requires at least one usable passage; empty shells are skipped.
+    """
+    created: list[Test] = []
+    with transaction.atomic():
+        for idx, raw in enumerate(raw_tests, start=1):
+            if not isinstance(raw, dict):
+                continue
+            passages = _usable_passages(raw)
+            questions = _usable_questions(raw)
+            if not passages:
+                continue
+
+            title = str(raw.get('title') or f'Reading import {idx}').strip()[:300]
+            if title_prefix:
+                title = f'{title_prefix}{title}'[:300]
+            difficulty = str(raw.get('difficulty') or default_difficulty).strip().lower()
+            if difficulty not in ('easy', 'medium', 'hard'):
+                difficulty = default_difficulty
+
+            test = Test.objects.create(
+                title=title,
+                category=category,
+                test_type='reading',
+                difficulty=difficulty,
+                description='PDF import (AI). Tekshirib faollashtiring.',
+                duration_minutes=60,
+                passing_score=60,
+                allow_retake=True,
+                variants_to_select=1,
+                is_active=False,
+            )
+            for p in passages:
+                ReadingPassage.objects.create(test=test, **p)
+            for fields in questions:
+                Question.objects.create(test=test, **fields)
+            created.append(test)
+    return created
+
+
+def import_reading_tests_from_pdf(
+    file_obj,
+    *,
+    category: Category,
+    default_difficulty: str = 'medium',
+    title_prefix: str = '',
+) -> list[Test]:
+    """Full pipeline: PDF bytes → text → Gemini → DB."""
+    text = extract_pdf_text(file_obj)
+    raw_tests = parse_reading_pdf_text(text)
+    return persist_imported_tests(
+        raw_tests,
+        category=category,
+        default_difficulty=default_difficulty,
+        title_prefix=title_prefix,
+    )

@@ -3,12 +3,60 @@ from django.contrib import admin
 from django import forms
 from django.contrib import messages
 from django.db import transaction
-from django.utils.html import format_html
+from django.shortcuts import redirect, render
+from django.urls import path, reverse
+from django.utils.html import format_html, mark_safe
 from django.core.management import call_command
 from import_export.admin import ImportExportModelAdmin
 
 from .forms import QuestionAdminForm, QuestionResource, TestResource, question_type_rules_json
-from ..models import Question, ReadingPassage, Test
+from ..models import Category, Question, ReadingPassage, Test
+from core.services.reading_pdf_import import import_reading_tests_from_pdf
+
+
+class ReadingPdfImportForm(forms.Form):
+    """Yangi turn: PDF yuklash orqali Reading test(lar) yaratish."""
+    pdf_file = forms.FileField(
+        label='Reading PDF',
+        help_text='Bir PDF ichida bir nechta to‘liq Reading test bo‘lishi mumkin.',
+        widget=forms.ClearableFileInput(attrs={'accept': '.pdf,application/pdf'}),
+    )
+    category = forms.ModelChoiceField(
+        queryset=Category.objects.none(),
+        label='Kategoriya',
+        help_text='Import qilingan testlar shu kategoriyaga tushadi.',
+        empty_label='Kategoriyani tanlang',
+        widget=forms.Select(attrs={'class': 'rpi-select'}),
+    )
+    difficulty = forms.ChoiceField(
+        choices=Test.DIFFICULTY_LEVELS,
+        initial='medium',
+        label='Qiyinlik',
+        widget=forms.Select(attrs={'class': 'rpi-select'}),
+    )
+    title_prefix = forms.CharField(
+        required=False,
+        max_length=80,
+        strip=False,
+        label='Sarlavha prefiksi',
+        help_text='Masalan: «C18 — » — har bir test nomiga qo‘shiladi.',
+        widget=forms.TextInput(attrs={'placeholder': 'C18 — ', 'autocomplete': 'off'}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['category'].queryset = Category.objects.filter(is_active=True).order_by('order', 'name')
+
+    def clean_pdf_file(self):
+        f = self.cleaned_data['pdf_file']
+        name = (getattr(f, 'name', '') or '').lower()
+        content_type = (getattr(f, 'content_type', '') or '').lower()
+        if not (name.endswith('.pdf') or content_type in ('application/pdf', 'application/x-pdf')):
+            raise forms.ValidationError('Faqat PDF fayl yuklang.')
+        size = getattr(f, 'size', None)
+        if size is not None and size > 40 * 1024 * 1024:
+            raise forms.ValidationError('PDF 40 MB dan katta bo‘lmasin.')
+        return f
 
 
 # Question Inline - StackedInline - savol qo'shish qulayroq
@@ -106,6 +154,7 @@ class ReadingPassageInline(admin.StackedInline):
 class TestAdmin(ImportExportModelAdmin):
     """Administrator test yaratadi/tahrirlaydi; saytda ko'rish uchun obyekt ustidagi «Saytda ko'rish»."""
     view_on_site = True  # Test.get_absolute_url → test tafsiloti
+    change_list_template = 'admin/core/test/change_list.html'
 
     list_display = [
         'title', 'category', 'test_type', 'variants_to_select', 'difficulty',
@@ -207,6 +256,65 @@ class TestAdmin(ImportExportModelAdmin):
 
     def get_queryset(self, request):
         return super().get_queryset(request).prefetch_related('reading_passages', 'questions')
+
+    def get_urls(self):
+        urls = super().get_urls()
+        custom = [
+            path(
+                'import-reading-pdf/',
+                self.admin_site.admin_view(self.import_reading_pdf_view),
+                name='core_test_import_reading_pdf',
+            ),
+        ]
+        return custom + urls
+
+    def import_reading_pdf_view(self, request):
+        """Yangi admin turni: PDF → AI → bir nechta Reading Test (eski qo‘lda qo‘shish saqlanadi)."""
+        if not request.user.has_perm('core.add_test'):
+            messages.error(request, 'Test qo‘shish huquqi yo‘q.')
+            return redirect('admin:core_test_changelist')
+
+        form = ReadingPdfImportForm(request.POST or None, request.FILES or None)
+        if request.method == 'POST' and form.is_valid():
+            try:
+                prefix = form.cleaned_data.get('title_prefix') or ''
+                # Trailing space saqlanadi («C18 — »); faqat bo‘sh prefiks tozalanadi
+                title_prefix = '' if not prefix.strip() else prefix.lstrip()
+                created = import_reading_tests_from_pdf(
+                    form.cleaned_data['pdf_file'],
+                    category=form.cleaned_data['category'],
+                    default_difficulty=form.cleaned_data['difficulty'],
+                    title_prefix=title_prefix,
+                )
+            except ValueError as exc:
+                messages.error(request, str(exc))
+            except Exception as exc:
+                messages.error(request, f'Import xatosi: {exc}')
+            else:
+                if not created:
+                    messages.warning(request, 'Hech qanday test yaratilmadi.')
+                else:
+                    parts = [
+                        format_html('<a href="{}">{}</a>', reverse('admin:core_test_change', args=[t.pk]), t.title)
+                        for t in created
+                    ]
+                    messages.success(
+                        request,
+                        mark_safe(
+                            f'{len(created)} ta Reading test yaratildi (faol emas — tekshirib yoqing): '
+                            + ', '.join(str(p) for p in parts)
+                        ),
+                    )
+                    return redirect('admin:core_test_changelist')
+
+        context = {
+            **self.admin_site.each_context(request),
+            'opts': self.model._meta,
+            'title': 'PDF dan Reading import',
+            'form': form,
+            'has_view_permission': self.has_view_permission(request),
+        }
+        return render(request, 'admin/core/test/import_reading_pdf.html', context)
 
     @admin.action(description="Testni nusxalash (passage + savollar bilan)")
     def duplicate_tests(self, request, queryset):
