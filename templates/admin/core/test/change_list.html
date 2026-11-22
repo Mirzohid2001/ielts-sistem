@@ -4,22 +4,25 @@
 {% block object-tools-items %}
   <li>
     <a href="{% url 'admin:core_test_import_reading_pdf' %}" class="addlink" style="background:#264b56;">
-      PDF import
+      PDF yuklash
     </a>
   </li>
   {{ block.super }}
 {% endblock %}
 
 {% block result_list %}
-<div class="module" style="margin-bottom: 16px; padding: 12px 16px; background: #f7fafc; border: 1px solid #d9e4ea; border-radius: 8px; display:flex; gap:16px; align-items:center; justify-content:space-between; flex-wrap:wrap;">
-    <div style="color:#3d5560; font-size:13px; line-height:1.45;">
-      <strong style="color:#264b56;">Reading PDF:</strong>
-      Cambridge PDF yuklab bir nechta testni avtomatik yarating — yoki qo‘lda
-      <strong>«Test qo‘shish»</strong> orqali.
+<div class="module" style="margin-bottom: 16px; padding: 14px 16px; background: #f7fafc; border: 1px solid #d9e4ea; border-radius: 10px;">
+  <div style="display:flex; gap:16px; align-items:center; justify-content:space-between; flex-wrap:wrap;">
+    <div style="color:#3d5560; font-size:13px; line-height:1.5; max-width:52ch;">
+      <strong style="color:#264b56; display:block; margin-bottom:4px;">Reading ni qanday qo‘shasiz?</strong>
+      <strong>PDF yuklash</strong> — bitta faylda bir nechta test bo‘lishi mumkin (avtomatik).<br>
+      <strong>Test qo‘shish</strong> — qo‘lda Passage + Savol.
     </div>
-    <a href="{% url 'admin:core_test_import_reading_pdf' %}" class="button" style="background:#417690; color:#fff; border-radius:8px; padding:8px 14px; text-decoration:none; font-weight:600;">
-      PDF yuklash
+    <a href="{% url 'admin:core_test_import_reading_pdf' %}"
+       style="background:#417690; color:#fff; border-radius:8px; padding:10px 16px; text-decoration:none; font-weight:700; white-space:nowrap;">
+      PDF yuklash →
     </a>
+  </div>
 </div>
 {{ block.super }}
 {% endblock %}

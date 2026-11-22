@@ -2354,11 +2354,255 @@
         padding-top: .35rem !important;
     }
     .reading-notes-wrap[hidden] { display: none !important; }
+
+    /* ——— Tonacademyuz-style Reading CD shell ——— */
+    .exam-container--tonacademy-reading {
+        --ta-border: #d4d4d4;
+        --ta-muted: #555;
+        --ta-accent: #e51e2a;
+        --ta-select: #cfe3ff;
+        --ta-footer: #f4f5f7;
+        max-width: 100%;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+        padding-top: 0 !important;
+        background: #fff;
+    }
+    .exam-container--tonacademy-reading .exam-shell {
+        background: #fff !important;
+        border: 0 !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+    .exam-container--tonacademy-reading .exam-topbar-card--reading {
+        border-radius: 0 !important;
+        border-bottom: 1px solid var(--ta-border) !important;
+        margin: 0 !important;
+    }
+    .exam-container--tonacademy-reading .exam-topbar-card--reading .card-body {
+        padding: .45rem 1rem !important;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+    .exam-container--tonacademy-reading .exam-topbar-progress { display: none !important; }
+    .exam-container--tonacademy-reading .exam-skill-chip { display: none !important; }
+    .exam-container--tonacademy-reading .exam-topbar-title {
+        font-size: 14px !important;
+        font-weight: 700 !important;
+        margin: 0 !important;
+        max-width: 42vw;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .exam-container--tonacademy-reading #timer-container {
+        background: #f4f5f7 !important;
+        border: 1px solid var(--ta-border) !important;
+        border-radius: 4px !important;
+        color: #111 !important;
+        margin-left: auto;
+    }
+    .exam-container--tonacademy-reading #timer-container i,
+    .exam-container--tonacademy-reading #timer { color: #111 !important; }
+    .exam-container--tonacademy-reading .reading-cd-part-header {
+        background: #f4f5f7;
+        border-bottom: 1px solid var(--ta-border);
+        padding: 10px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+    .exam-container--tonacademy-reading .reading-cd-part-header h2 {
+        margin: 0 0 3px;
+        font-size: 14px;
+        font-weight: 700;
+    }
+    .exam-container--tonacademy-reading .reading-cd-part-header p {
+        margin: 0;
+        font-size: 12px;
+        color: var(--ta-muted);
+    }
+    .exam-container--tonacademy-reading .exam-split-layout {
+        margin: 0 !important;
+        min-height: calc(100vh - 160px);
+        border: 0 !important;
+    }
+    .exam-container--tonacademy-reading .exam-left-pane,
+    .exam-container--tonacademy-reading .exam-right-pane {
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        background: #fff !important;
+    }
+    .exam-container--tonacademy-reading .exam-passage-paper {
+        border: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+    }
+    .exam-container--tonacademy-reading .exam-passage-paper > .card-body {
+        padding: 18px 28px !important;
+    }
+    .exam-container--tonacademy-reading .part-read-header { display: none !important; }
+    .exam-container--tonacademy-reading .reading-passage-label {
+        font-weight: 700;
+        font-size: 14px;
+        margin-bottom: 4px;
+        letter-spacing: .02em;
+    }
+    .exam-container--tonacademy-reading .reading-passage-time {
+        font-size: 13px;
+        color: var(--ta-muted);
+        margin-bottom: 14px;
+    }
+    .exam-container--tonacademy-reading .reading-passage-title-left {
+        font-size: 17px !important;
+        font-weight: 700 !important;
+        text-align: center;
+        margin: 0 0 8px !important;
+    }
+    .exam-container--tonacademy-reading .reading-part-title-left { display: none !important; }
+    .exam-container--tonacademy-reading .reading-passage-body {
+        text-align: justify;
+        line-height: 1.55 !important;
+        font-size: 14.5px;
+        padding: 0 !important;
+    }
+    .exam-container--tonacademy-reading .reading-passage-subtitle {
+        font-style: italic;
+        color: var(--ta-muted);
+        text-align: center;
+        font-size: 13.5px;
+        margin: 0 0 14px;
+    }
+    .exam-container--tonacademy-reading .reading-style.exam-right-pane {
+        padding: 18px 24px !important;
+        max-height: calc(100vh - 160px);
+        overflow-y: auto;
+    }
+    .exam-container--tonacademy-reading .reading-questions-title,
+    .exam-container--tonacademy-reading .exam-questions-toolbar { display: none !important; }
+    .exam-container--tonacademy-reading .reading-style .part-section {
+        border: 0 !important;
+        box-shadow: none !important;
+        background: transparent !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+    .exam-container--tonacademy-reading .reading-style .part-section-header { display: none !important; }
+    .exam-container--tonacademy-reading .reading-style .part-shart-block.instruction-block {
+        border: 0 !important;
+        background: transparent !important;
+        padding: 0 0 10px !important;
+        margin-bottom: 12px !important;
+    }
+    .exam-container--tonacademy-reading .instruction-range-title {
+        font-size: 14.5px !important;
+        font-weight: 700 !important;
+        margin-bottom: 6px !important;
+    }
+    .exam-container--tonacademy-reading .reading-style .part-q-card {
+        border: 0 !important;
+        box-shadow: none !important;
+        padding: 6px 8px 10px !important;
+        margin-bottom: 8px !important;
+        border-radius: 4px;
+    }
+    .exam-container--tonacademy-reading .reading-style .part-q-card:hover {
+        background: #fafafa;
+    }
+    .exam-container--tonacademy-reading .exam-footer-fullwidth {
+        position: sticky;
+        bottom: 0;
+        z-index: 20;
+        margin: 0 !important;
+        padding: 0 12px !important;
+        background: var(--ta-footer) !important;
+        border: 0 !important;
+        border-top: 1px solid var(--ta-border) !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        min-height: 50px;
+    }
+    .exam-container--tonacademy-reading .exam-bottom-dock {
+        background: transparent !important;
+        border: 0 !important;
+        padding: 6px 0 !important;
+        box-shadow: none !important;
+    }
+    .exam-container--tonacademy-reading .exam-question-footer,
+    .exam-container--tonacademy-reading .tip-bar { display: none !important; }
+    .exam-container--tonacademy-reading .dock-part-summary.dock-part {
+        background: transparent !important;
+        border: 1px solid transparent !important;
+        border-radius: 3px !important;
+        font-weight: 700;
+        font-size: 13px;
+        padding: 4px 8px !important;
+    }
+    .exam-container--tonacademy-reading .part-q-buttons.dock-part-wrap.dock-active {
+        background: #fff !important;
+        border: 1px solid var(--ta-border) !important;
+        border-radius: 3px !important;
+        box-shadow: none !important;
+        padding: 4px 8px !important;
+    }
+    .exam-container--tonacademy-reading .part-q-buttons .q-num-btn {
+        width: 22px !important;
+        height: 22px !important;
+        border-radius: 2px !important;
+        font-size: 11px !important;
+        border: 1px solid var(--ta-border) !important;
+        background: #fff !important;
+        color: #111 !important;
+    }
+    .exam-container--tonacademy-reading .part-q-buttons .q-num-btn.active {
+        border: 2px solid #111 !important;
+        font-weight: 700 !important;
+        background: #fff !important;
+        color: #111 !important;
+        box-shadow: none !important;
+    }
+    .exam-container--tonacademy-reading .part-q-buttons .q-num-btn.answered,
+    .exam-container--tonacademy-reading .part-q-buttons .q-num-btn.has-answer {
+        border-bottom: 3px solid #1e6cd8 !important;
+        background: #f4f5f7 !important;
+    }
+    .exam-container--tonacademy-reading .btn-submit-exam {
+        background: #0b1f4d !important;
+        border: none !important;
+        border-radius: 4px !important;
+        height: 34px;
+        font-weight: 700 !important;
+        padding: 0 16px !important;
+    }
+    .exam-container--tonacademy-reading .exam-nav-arrows .nav-arrow {
+        width: 32px !important;
+        height: 32px !important;
+        border-radius: 2px !important;
+        background: #ededed !important;
+        border: 1px solid var(--ta-border) !important;
+    }
+    .exam-container--tonacademy-reading .exam-split-divider {
+        width: 10px !important;
+        background: #f4f5f7 !important;
+        border-left: 1px solid var(--ta-border);
+        border-right: 1px solid var(--ta-border);
+    }
+    @media (max-width: 991.98px) {
+        .exam-container--tonacademy-reading .exam-split-layout { min-height: auto; }
+        .exam-container--tonacademy-reading .reading-style.exam-right-pane { max-height: none; }
+        .exam-container--tonacademy-reading .exam-topbar-title { max-width: 55vw; }
+    }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="{% if test.test_type == 'reading' or test.test_type == 'listening' or test.test_type == 'writing' %}container-fluid exam-container--full pt-2{% else %}container mt-4{% endif %} fade-in exam-container">
+<div class="{% if test.test_type == 'reading' or test.test_type == 'listening' or test.test_type == 'writing' %}container-fluid exam-container--full pt-2{% else %}container mt-4{% endif %} fade-in exam-container{% if test.test_type == 'reading' %} exam-container--tonacademy-reading{% endif %}">
     <div id="reading-part-announce" aria-live="polite" aria-atomic="true" class="visually-hidden" style="position:absolute;width:1px;height:1px;overflow:hidden;"></div>
     <div class="row">
         <div class="col-12 mx-auto">
@@ -2422,6 +2666,30 @@
                 </div>
             </div>
 
+            {% if test.test_type == 'reading' and part_groups %}
+            {{ reading_cd_part_meta|json_script:"reading-cd-part-meta" }}
+            <div class="reading-cd-part-header" id="reading-cd-part-header" aria-live="polite">
+                <div>
+                    <h2 id="reading-cd-part-title">Part {{ part_groups.0.part_number }}</h2>
+                    <p id="reading-cd-part-sub">Read the text and answer questions {% if part_groups.0.range_label %}{{ part_groups.0.range_label }}{% else %}{{ part_groups.0.start_order }}-{{ part_groups.0.end_order }}{% endif %}.</p>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <div class="reading-tools reading-tools--inline mb-0">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-highlight-reading" title="{% trans "Tanlangan matnni sariq bilan ajratish" %}">
+                            <i class="fas fa-highlighter"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-note-reading" title="{% trans "Eslatma" %}">
+                            <i class="fas fa-note-sticky"></i>
+                        </button>
+                    </div>
+                    <div class="d-flex align-items-center gap-1 exam-font-zoom">
+                        <button type="button" class="font-size-btn" id="font-size-minus" title="{% trans "Kichiklashtirish" %}">−</button>
+                        <button type="button" class="font-size-btn" id="font-size-plus" title="{% trans "Kattalashtirish" %}">+</button>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
             <div class="exam-split-layout{% if test.test_type == 'listening' %} listening-layout{% if not test.audio_file %} listening-layout--no-audio{% endif %}{% endif %}{% if test.test_type == 'writing' %} writing-layout{% endif %}">
                 <div class="exam-left-pane{% if test.test_type == 'listening' and not test.audio_file %} d-none{% endif %}">
                     {% if test.test_type == 'listening' %}
@@ -2455,27 +2723,20 @@
                             <div class="part-read-header d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
                                 <div class="d-flex align-items-center flex-wrap gap-2">
                                     <span class="exam-skill-chip exam-skill-chip--reading mb-0">Reading passage</span>
-                                    <div class="reading-tools reading-tools--inline mb-0">
-                                        <button type="button" class="btn btn-sm btn-outline-warning" id="btn-highlight-reading" title="{% trans "Tanlangan matnni sariq bilan ajratish" %}">
-                                            <i class="fas fa-highlighter me-1"></i>{% trans "Ajratish" %}
-                                        </button>
-                                        <button type="button" class="btn btn-sm btn-outline-info" id="btn-note-reading">
-                                            <i class="fas fa-note-sticky me-1"></i>{% trans "Eslatma" %}
-                                        </button>
-                                    </div>
-                                </div>
-                                <div class="d-flex align-items-center gap-1 exam-font-zoom">
-                                    <button type="button" class="font-size-btn" id="font-size-minus" title="{% trans "Kichiklashtirish" %}">−</button>
-                                    <button type="button" class="font-size-btn" id="font-size-plus" title="{% trans "Kattalashtirish" %}">+</button>
                                 </div>
                             </div>
                             <div class="reading-passages-container reading-left-engnovate" style="overflow-y: auto;">
                                 {% for pg in part_groups %}
                                 <div class="reading-passage-pane-left {% if part_groups|length > 1 %}{% if forloop.first %}active{% endif %}{% else %}active{% endif %}" id="left-passage-{{ pg.part_number }}" data-part-number="{{ pg.part_number }}" {% if part_groups|length > 1 and not forloop.first %}hidden{% endif %}>
                                     <div class="reading-part-block-left">
+                                        <div class="reading-passage-label">READING PASSAGE {{ pg.part_number }}</div>
+                                        <div class="reading-passage-time">You should spend about 20 minutes on Questions {% if pg.range_label %}{{ pg.range_label }}{% else %}{{ pg.start_order }}-{{ pg.end_order }}{% endif %}, which are based on Reading Passage {{ pg.part_number }} below.</div>
                                         <h6 class="reading-part-title-left mb-1">Part {{ pg.part_number }}{% if pg.range_label %} · {{ pg.range_label }}{% endif %}</h6>
                                         {% if pg.passage and pg.passage.text %}
                                         <h5 class="reading-passage-title-left mb-1">{{ pg.passage.title|default:"Passage" }}</h5>
+                                        {% if pg.passage.subtitle %}
+                                        <div class="reading-passage-subtitle">{{ pg.passage.subtitle }}</div>
+                                        {% endif %}
                                         <div class="reading-text reading-passage-body">
                                             {{ pg.passage.text|linebreaks }}
                                         </div>
@@ -2622,7 +2883,7 @@
                                         {% if test.test_type == 'reading' or type_block.shart_text or type_block.question_type == 'true_false_not_given' or type_block.question_type == 'yes_no_not_given' %}
                                         <div class="part-shart-block part-table-row instruction-block shart-{{ type_block.question_type|default:'default' }}">
                                             {% if test.test_type != 'listening' and type_block.start_order and type_block.end_order and type_block.question_type != 'matching_info' %}
-                                            <div class="instruction-range-title">Questions {{ type_block.start_order }}{% if type_block.end_order != type_block.start_order %}-{{ type_block.end_order }}{% endif %}</div>
+                                            <div class="instruction-range-title">{% if type_block.range_title %}{{ type_block.range_title }}{% else %}Questions {{ type_block.start_order }}{% if type_block.end_order != type_block.start_order %}-{{ type_block.end_order }}{% endif %}{% endif %}</div>
                                             {% endif %}
                                             {% if type_block.question_type == 'true_false_not_given' %}
                                             <div class="part-shart-text ielts-instruction-tfng">
@@ -4098,6 +4359,16 @@
             document.querySelectorAll('.exam-bottom-dock .part-q-buttons[data-part-number]:not(.dock-part-wrap)').forEach(function(row) {
                 row.classList.toggle('dock-part-hidden', row.getAttribute('data-part-number') !== p);
             });
+            /* Tonacademy part header */
+            try {
+                var metaEl = document.getElementById('reading-cd-part-meta');
+                var meta = metaEl ? JSON.parse(metaEl.textContent || '{}') : {};
+                var info = meta[p] || {};
+                var titleEl = document.getElementById('reading-cd-part-title');
+                var subEl = document.getElementById('reading-cd-part-sub');
+                if (titleEl) titleEl.textContent = info.title || ('Part ' + p);
+                if (subEl) subEl.textContent = 'Read the text and answer questions ' + (info.range || '') + '.';
+            } catch (err) { /* ignore */ }
             var liveRegion = document.getElementById('reading-part-announce');
             if (liveRegion) { liveRegion.textContent = 'Part ' + p; setTimeout(function() { liveRegion.textContent = ''; }, 1000); }
             const rightScroll = document.querySelector('.reading-questions-scroll')

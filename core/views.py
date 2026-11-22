@@ -592,12 +592,31 @@ def _passage_dict_for_reading_part(passage_items, part_number):
 
     exact = next((d for d in items if _same_part(d, pn)), None)
     if exact is not None:
-        return dict(exact)
+        return _enrich_reading_passage_dict(exact)
     # order==N yo'q (masalan hammasi 1): get_reading_passages tartibi = DB (order, pk) — N-chi yozuv
     idx = pn - 1
     if 0 <= idx < len(items):
-        return dict(items[idx])
+        return _enrich_reading_passage_dict(items[idx])
     return None
+
+
+_PASSAGE_SUBTITLE_RE = re.compile(
+    r'^<<<SUBTITLE>>>(.*?)<<<ENDSUB>>>\s*',
+    re.DOTALL,
+)
+
+
+def _enrich_reading_passage_dict(d):
+    """Split PDF-import subtitle marker for Tonacademy-style passage header."""
+    out = dict(d)
+    text = str(out.get('text') or '')
+    m = _PASSAGE_SUBTITLE_RE.match(text)
+    if m:
+        out['subtitle'] = m.group(1).strip()
+        out['text'] = text[m.end():].lstrip()
+    else:
+        out.setdefault('subtitle', '')
+    return out
 
 
 def _all_reading_passage_dicts_ordered(test):
@@ -805,12 +824,30 @@ def _get_question_context_extra(question, current_answer):
                     pass
             opts_list = options if isinstance(options, list) else []
             for i, it in enumerate(items):
-                num = it.get('num', i + 1) if isinstance(it, dict) else (i + 1)
-                label = it.get('label', str(it)) if isinstance(it, dict) else str(it)
+                if isinstance(it, dict):
+                    raw_num = it.get('num', it.get('id', i + 1))
+                    try:
+                        num = int(raw_num) if str(raw_num).isdigit() else raw_num
+                    except (TypeError, ValueError):
+                        num = i + 1
+                    label = str(it.get('label') or it.get('text') or '').strip() or f'Item {num}'
+                else:
+                    num = i + 1
+                    label = str(it)
                 val = cur_dict.get(str(num), '') if isinstance(cur_dict, dict) else ''
+                mf_opts = []
+                for o in opts_list:
+                    if isinstance(o, dict):
+                        letter = str(o.get('letter') or o.get('id') or '').strip().lower()
+                        text = str(o.get('text') or '').strip()
+                    else:
+                        letter = str(o).strip().lower()
+                        text = str(o)
+                    if letter:
+                        mf_opts.append({'letter': letter, 'text': text})
                 matching_fields.append({
                     'num': num, 'label': label, 'value': val,
-                    'options': [{'letter': o.get('letter', o) if isinstance(o, dict) else o, 'text': o.get('text', o) if isinstance(o, dict) else str(o)} for o in opts_list]
+                    'options': mf_opts,
                 })
     
     elif question.question_type == SUMMARY_BOX_TYPE:
@@ -1961,6 +1998,80 @@ def test_take(request, pk):
     # Ko'rsatiladigan savol raqamlari soni (DB yozuvlari emas — bitta TFNG 9 ta raqam berishi mumkin)
     total_display_slots = max(0, running_display - 1)
 
+    # Reading + PDF/admin part belgilangan: IELTS order (1–40) saqlansin — ketma-ket 1,2,3… emas
+    if test.test_type == 'reading' and question_cards:
+        all_have_part = True
+        for card in question_cards:
+            opts = (card['question'].options_json or {})
+            if opts.get('part') is None and opts.get('section') is None:
+                all_have_part = False
+                break
+        if all_have_part:
+            for card in question_cards:
+                q = card['question']
+                try:
+                    base = max(1, int(q.order or 1))
+                except (TypeError, ValueError):
+                    base = 1
+                if card.get('matching_multi_slots') and card.get('matching_global_nums'):
+                    k = len(card['matching_global_nums'])
+                    nums = list(range(base, base + k))
+                    card['display_order'] = nums[0]
+                    card['display_order_end'] = nums[-1]
+                    card['matching_global_nums'] = nums
+                    for i, mf in enumerate(card.get('matching_fields') or []):
+                        mf['global_num'] = nums[i] if i < len(nums) else nums[-1]
+                elif card.get('fill_multi_slots') and card.get('fill_global_nums'):
+                    k = len(card['fill_global_nums'])
+                    nums = list(range(base, base + k))
+                    card['display_order'] = nums[0]
+                    card['display_order_end'] = nums[-1]
+                    card['fill_global_nums'] = nums
+                    gi = 0
+                    if card.get('inline_fill_parts'):
+                        for p in card['inline_fill_parts']:
+                            if p.get('type') == 'input':
+                                p['global_num'] = nums[gi] if gi < len(nums) else nums[-1]
+                                gi += 1
+                    for i, f in enumerate(card.get('answer_fields') or []):
+                        f['global_num'] = nums[i] if i < len(nums) else nums[-1]
+                elif card.get('summary_box_multi_slots') and card.get('summary_box_global_nums'):
+                    k = len(card['summary_box_global_nums'])
+                    nums = list(range(base, base + k))
+                    card['display_order'] = nums[0]
+                    card['display_order_end'] = nums[-1]
+                    card['summary_box_global_nums'] = nums
+                elif card.get('mcq_dual_slots'):
+                    n_mc = int(getattr(q, 'max_choices', 2) or 2)
+                    nums = list(range(base, base + n_mc))
+                    card['display_order'] = nums[0]
+                    card['display_order_2'] = nums[1] if n_mc >= 2 else None
+                    card['display_order_3'] = nums[2] if n_mc >= 3 else None
+                    card['mcq_slot_end'] = nums[-1]
+                    card['display_order_end'] = nums[-1]
+                else:
+                    card['display_order'] = base
+                    card['display_order_end'] = base
+            # Slot sonini yangilash (footer progress)
+            max_slot = 0
+            for card in question_cards:
+                for key in ('display_order_end', 'mcq_slot_end', 'display_order'):
+                    v = card.get(key)
+                    if v is not None:
+                        try:
+                            max_slot = max(max_slot, int(v))
+                        except (TypeError, ValueError):
+                            pass
+                for nums in (
+                    card.get('matching_global_nums'),
+                    card.get('fill_global_nums'),
+                    card.get('summary_box_global_nums'),
+                ):
+                    if nums:
+                        max_slot = max(max_slot, max(int(x) for x in nums))
+            if max_slot > 0:
+                total_display_slots = max_slot
+
     # Part bloklari: 2+ variantli testda odatda part = exam variant (1, 2, 3…).
     # Reading + barcha savollar bir xil variant: passage bo'linishi (13/14) uchun quyidagi tarmoq ishlaydi.
     part_indexes = []
@@ -2225,27 +2336,51 @@ def test_take(request, pk):
             else:
                 pg['range_label'] = f"{pg['start_order']}-{pg['end_order']}" if pg['start_order'] != pg['end_order'] else str(pg['start_order'])
 
-        # Savol turi bo'yicha guruhlash (shart_text bo'sh — admin qoidalari test interfeysida ko'rinmaydi)
+        # Savol turi (+ group_title) bo'yicha guruhlash — PDF import / Tonacademy qblocklar
         type_blocks = []
         for card in pg['cards']:
-            q_type = card['question'].question_type
+            q = card['question']
+            q_type = q.question_type
+            opts = q.options_json or {}
+            group_title = (opts.get('group_title') or '').strip()
             d0 = card['display_order']
             d1 = card.get('display_order_end', d0)
-            if type_blocks and type_blocks[-1]['question_type'] == q_type:
+            same_block = (
+                type_blocks
+                and type_blocks[-1]['question_type'] == q_type
+                and type_blocks[-1].get('group_title', '') == group_title
+            )
+            if same_block:
                 type_blocks[-1]['cards'].append(card)
                 type_blocks[-1]['end_order'] = max(type_blocks[-1]['end_order'], d1)
             else:
+                default_label = (
+                    f"Questions {d0}-{d1}" if d0 != d1 else f"Questions {d0}"
+                )
                 type_blocks.append({
                     'question_type': q_type,
-                    'shart_text': '',
+                    'shart_text': (opts.get('instruction') or '').strip(),
+                    'group_title': group_title,
+                    'range_title': group_title or default_label,
                     'cards': [card],
                     'start_order': d0,
                     'end_order': d1,
                 })
+        for tb in type_blocks:
+            lo, hi = tb['start_order'], tb['end_order']
+            if not tb.get('group_title'):
+                tb['range_title'] = f"Questions {lo}-{hi}" if lo != hi else f"Questions {lo}"
+            if not tb.get('shart_text') and tb.get('cards'):
+                for c in tb['cards']:
+                    inst = ((c['question'].options_json or {}).get('instruction') or '').strip()
+                    if inst:
+                        tb['shart_text'] = inst
+                        break
         if not type_blocks and pg['cards']:
             c0, c1 = pg['cards'][0], pg['cards'][-1]
             type_blocks = [{
-                'question_type': '', 'shart_text': '', 'cards': pg['cards'],
+                'question_type': '', 'shart_text': '', 'group_title': '',
+                'range_title': '', 'cards': pg['cards'],
                 'start_order': c0['display_order'],
                 'end_order': c1.get('display_order_end', c1['display_order']),
             }]
@@ -2269,7 +2404,7 @@ def test_take(request, pk):
                     sub = passages_list[var - 1] if 0 <= var - 1 < len(passages_list) else []
                     if not isinstance(sub, list):
                         sub = []
-                    pg['passage'] = sub[0] if sub else None
+                    pg['passage'] = _enrich_reading_passage_dict(sub[0]) if sub and isinstance(sub[0], dict) else None
         else:
             for pg in part_groups:
                 pg['passage'] = _passage_dict_for_reading_part(passages_list, pg['part_number'])
@@ -2326,6 +2461,18 @@ def test_take(request, pk):
                 if str(raw).strip():
                     answered_blanks += 1
 
+    reading_cd_part_meta = {}
+    if test.test_type == 'reading':
+        for pg in part_groups:
+            reading_cd_part_meta[str(pg['part_number'])] = {
+                'title': f"Part {pg['part_number']}",
+                'range': pg.get('range_label') or (
+                    f"{pg['start_order']}-{pg['end_order']}"
+                    if pg.get('start_order') != pg.get('end_order')
+                    else str(pg.get('start_order') or '')
+                ),
+            }
+
     context = {
         'test': test,
         'questions_range_display': questions_range_display,
@@ -2344,6 +2491,7 @@ def test_take(request, pk):
         'answered_questions': answered_questions,
         'question_cards': question_cards,
         'part_groups': part_groups,
+        'reading_cd_part_meta': reading_cd_part_meta,
         'timer_seconds_left': timer_seconds_left,
         'timer_minutes': timer_minutes,
         'timer_seconds': timer_seconds,

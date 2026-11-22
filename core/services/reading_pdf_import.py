@@ -18,46 +18,60 @@ SPLIT_RE = re.compile(
     re.IGNORECASE | re.MULTILINE,
 )
 
-IMPORT_PROMPT = """You are an IELTS Academic Reading test parser.
+IMPORT_PROMPT = """You are an IELTS Academic Reading test parser for a computer-delivered exam UI
+(like Cambridge / Tonacademy: left passage, right questions, Part 1–3).
+
 Extract EVERY complete Reading test from the PDF text below.
 
 Return ONLY valid JSON with this shape:
 {
   "tests": [
     {
-      "title": "short title for the test",
+      "title": "short title for the whole test (e.g. Academic Reading Practice Test 1)",
       "difficulty": "easy|medium|hard",
       "passages": [
-        {"order": 1, "title": "Passage 1 — optional theme", "text": "full passage body"}
+        {
+          "order": 1,
+          "title": "Holding Back the North Sea",
+          "subtitle": "optional italic subtitle under the title",
+          "text": "full passage body; for Passage 2/3 with paragraphs A–G start paragraphs with A / B / …"
+        }
       ],
       "questions": [
         {
           "order": 1,
           "part": 1,
+          "group_title": "Questions 1-6",
           "question_type": "mcq|true_false_not_given|yes_no_not_given|fill_blank|summary_completion|sentence_completion|table_completion|short_answer|matching_headings|matching_sentences|matching_features|matching_info|classification|list_selection|summary_box|true_false",
-          "question_text": "prompt shown to the student",
-          "instruction": "optional instruction e.g. ONE WORD ONLY",
+          "question_text": "statement or stem shown to the student (or notes/summary body with ___ blanks)",
+          "instruction": "e.g. Do the following statements agree… / Choose ONE WORD ONLY",
           "options": ["A text", "B text"],
           "correct_answer": "a or TRUE or short string",
           "correct_answers": ["list", "for", "blanks"],
-          "items": [{"id": "14", "text": "item"}],
-          "headings": [{"id": "i", "text": "heading"}],
-          "matching_correct": {"14": "ii"}
+          "items": [{"id": "14", "text": "Paragraph A"}],
+          "headings": [{"id": "i", "text": "heading text"}],
+          "matching_correct": {"14": "ii"},
+          "box_title": "optional box title for notes/summary"
         }
       ]
     }
   ]
 }
 
-Rules:
-- Prefer 3 passages (orders 1-3) and questions numbered ~1-40 with part 1/2/3 (orders 1-13 / 14-26 / 27-40).
-- If the document has multiple full tests, return multiple objects in "tests".
-- Preserve passage text faithfully; do not invent missing answers — leave correct_answer empty if unknown.
+Rules (strict):
+- Each test SHOULD have 3 passages (order 1–3) and questions ~1–40.
+- part 1 = orders 1–13, part 2 = 14–26, part 3 = 27–40 (set part explicitly).
+- group_title: shared block label e.g. "Questions 1-6", "Questions 7-13" — same for all Qs in that block.
+- instruction: full IELTS instruction for that block (repeat on each Q in the block).
+- If the PDF has multiple full tests (Test 1, Test 2…), return multiple objects in "tests".
+- Preserve passage text faithfully; do not invent answers — leave correct_answer / correct_answers empty if unknown.
 - question_type must be from the allowed list.
-- For TFNG/YNNG use options TRUE/FALSE/NOT GIVEN or YES/NO/NOT GIVEN and correct_answer as that word or a/b/c.
-- For MCQ use letter correct_answer (a/b/c/d...).
-- For fill/summary/sentence/table use correct_answers array in blank order.
-- For matching_* put items, headings/options, and matching_correct map.
+- TFNG/YNNG: correct_answer as TRUE/FALSE/NOT GIVEN or YES/NO/NOT GIVEN (or a/b/c).
+- MCQ: letter correct_answer (a/b/c/d…).
+- Notes / summary / sentence / table completion: put the notes/summary text in question_text with ___ for each blank; correct_answers in blank order. Prefer ONE question row per blank (order = blank number) OR one multi-blank row with correct_answers.
+- matching_headings: items = paragraphs/sections to label; headings = list of headings (i, ii, iii…); matching_correct map item id → heading id.
+- matching_features / classification / list_selection: items + headings (or options) + matching_correct.
+- Paragraph letters A–G: keep them at the start of each paragraph in passage text.
 
 PDF TEXT:
 """
@@ -207,9 +221,17 @@ def _build_question_fields(raw: dict, *, fallback_order: int) -> dict[str, Any]:
 
     question_text = str(raw.get('question_text') or '').strip()
     instruction = str(raw.get('instruction') or '').strip()
+    group_title = str(raw.get('group_title') or '').strip()
+    box_title = str(raw.get('box_title') or '').strip()
     options_json: dict[str, Any] = {'part': part}
     if instruction:
         options_json['instruction'] = instruction
+    if group_title:
+        options_json['group_title'] = group_title[:120]
+    if box_title:
+        options_json['box_title'] = box_title[:200]
+    # Default Engnovate-style instruction box for reading CD UI
+    options_json.setdefault('ui_instruction_box_style', 'engnovate-red')
 
     option_a = option_b = option_c = option_d = ''
     correct_answer = str(raw.get('correct_answer') or '').strip()
@@ -266,34 +288,70 @@ def _build_question_fields(raw: dict, *, fallback_order: int) -> dict[str, Any]:
         if not correct_answer and len(correct_answer_json) == 1:
             correct_answer = correct_answer_json[0][:10]
 
+    # Notes/summary: ___ → [1] [2] — take.html inline fill bilan mos
+    if q_type in (
+        'fill_blank', 'summary_completion', 'sentence_completion',
+        'table_completion', 'short_answer',
+    ) and question_text and '___' in question_text and '[' not in question_text:
+        blank_i = 0
+
+        def _blank_repl(_m: re.Match) -> str:
+            nonlocal blank_i
+            blank_i += 1
+            return f'[{blank_i}]'
+
+        question_text = re.sub(r'_{2,}', _blank_repl, question_text)
+        if blank_i and not options_json.get('blanks_count'):
+            options_json['blanks_count'] = blank_i
+        elif blank_i:
+            options_json['blanks_count'] = max(int(options_json.get('blanks_count') or 0), blank_i)
+
     items = raw.get('items')
     headings = raw.get('headings')
     matching_correct = raw.get('matching_correct')
     if q_type.startswith('matching') or q_type in ('classification', 'list_selection'):
+        # Admin/take formati: items num+label, headings/options letter+text, correct = dict
         if isinstance(items, list):
-            options_json['items'] = [
-                {
-                    'id': str(it.get('id') if isinstance(it, dict) else i + 1),
-                    'text': str(it.get('text') if isinstance(it, dict) else it),
-                }
-                for i, it in enumerate(items)
-            ]
+            norm_items = []
+            for i, it in enumerate(items):
+                if isinstance(it, dict):
+                    raw_num = it.get('num', it.get('id', i + 1))
+                    label = str(it.get('label') or it.get('text') or '').strip()
+                else:
+                    raw_num = i + 1
+                    label = str(it).strip()
+                try:
+                    num = int(raw_num) if str(raw_num).isdigit() else raw_num
+                except (TypeError, ValueError):
+                    num = i + 1
+                norm_items.append({'num': num, 'label': label or f'Item {num}'})
+            options_json['items'] = norm_items
         if isinstance(headings, list):
             key = 'headings' if q_type == 'matching_headings' else 'options'
-            options_json[key] = [
-                {
-                    'id': str(h.get('id') if isinstance(h, dict) else _letter_for_index(i)),
-                    'text': str(h.get('text') if isinstance(h, dict) else h),
-                }
-                for i, h in enumerate(headings)
-            ]
+            norm_heads = []
+            for i, h in enumerate(headings):
+                if isinstance(h, dict):
+                    letter = str(h.get('letter') or h.get('id') or _letter_for_index(i)).strip().lower()
+                    text = str(h.get('text') or '').strip()
+                else:
+                    letter = _letter_for_index(i)
+                    text = str(h).strip()
+                norm_heads.append({'letter': letter or _letter_for_index(i), 'text': text})
+            options_json[key] = norm_heads
+        corr_map: dict[str, str] = {}
         if isinstance(matching_correct, dict):
-            correct_answer_json = [
-                {'item': str(k), 'answer': str(v)}
-                for k, v in matching_correct.items()
-            ]
+            for k, v in matching_correct.items():
+                if str(k).strip() and str(v).strip():
+                    corr_map[str(k).strip()] = str(v).strip().lower()
         elif isinstance(matching_correct, list):
-            correct_answer_json = matching_correct
+            for entry in matching_correct:
+                if isinstance(entry, dict):
+                    ik = str(entry.get('item') or entry.get('num') or '').strip()
+                    av = str(entry.get('answer') or entry.get('value') or '').strip().lower()
+                    if ik and av:
+                        corr_map[ik] = av
+        if corr_map:
+            correct_answer_json = corr_map
 
     return {
         'order': order,
@@ -324,9 +382,16 @@ def _usable_passages(raw: dict) -> list[dict]:
             order = int(p.get('order') or pi)
         except (TypeError, ValueError):
             order = pi
+        title = str(p.get('title') or f'Passage {order}').strip()[:255]
+        subtitle = str(p.get('subtitle') or '').strip()
+        # Prefix marker so take.html can render italic subtitle (Tonacademyuz)
+        if subtitle and '<<<SUBTITLE>>>' not in text:
+            text = f'<<<SUBTITLE>>>{subtitle}<<<ENDSUB>>>\n\n{text}'
+        # Normalize paragraph letters "A " / "A." at line starts for matching_headings passages
+        text = re.sub(r'(?m)^([A-G])[\.\)\:]\s+', r'\1 ', text)
         usable.append({
             'order': max(1, order),
-            'title': str(p.get('title') or f'Passage {order}')[:255],
+            'title': title or f'Passage {order}',
             'text': text,
         })
     return usable
@@ -349,6 +414,55 @@ def _usable_questions(raw: dict) -> list[dict]:
         if not has_payload:
             continue
         out.append(_build_question_fields(q, fallback_order=qi))
+    # group_title / instruction yo‘q bo‘lsa — bir xil tip + part + ketma-ket order blokida meros
+    i = 0
+    while i < len(out):
+        j = i + 1
+        qtype = out[i]['question_type']
+        part_i = out[i]['options_json'].get('part')
+        gt_i = (out[i]['options_json'].get('group_title') or '').strip()
+        while j < len(out):
+            if out[j]['question_type'] != qtype:
+                break
+            if out[j]['options_json'].get('part') != part_i:
+                break
+            # order bo‘shlig‘i — yangi qblock (masalan 1–6 keyin 14–20)
+            if out[j]['order'] > out[j - 1]['order'] + 1:
+                break
+            gt_j = (out[j]['options_json'].get('group_title') or '').strip()
+            # Turli explicit group_title — alohida qblock
+            if gt_i and gt_j and gt_i != gt_j:
+                break
+            if not gt_i and gt_j:
+                gt_i = gt_j
+            j += 1
+        lo = out[i]['order']
+        hi = out[j - 1]['order']
+        fallback = f'Questions {lo}-{hi}' if lo != hi else f'Questions {lo}'
+        explicit_gt = next(
+            (
+                (out[k]['options_json'].get('group_title') or '').strip()
+                for k in range(i, j)
+                if (out[k]['options_json'].get('group_title') or '').strip()
+            ),
+            '',
+        )
+        explicit_inst = next(
+            (
+                (out[k]['options_json'].get('instruction') or '').strip()
+                for k in range(i, j)
+                if (out[k]['options_json'].get('instruction') or '').strip()
+            ),
+            '',
+        )
+        label = explicit_gt or fallback
+        for k in range(i, j):
+            oj = out[k]['options_json']
+            if not (oj.get('group_title') or '').strip():
+                oj['group_title'] = label
+            if explicit_inst and not (oj.get('instruction') or '').strip():
+                oj['instruction'] = explicit_inst
+        i = j
     return out
 
 

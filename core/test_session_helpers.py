@@ -122,7 +122,8 @@ def collect_answer_from_post(request, question):
         if not items:
             items = [{'num': i + 1} for i in range(len((q.correct_answer_json or {})))]
         for idx, it in enumerate(items):
-            num = str(it.get('num', idx + 1))
+            raw_num = it.get('num', it.get('id', idx + 1)) if isinstance(it, dict) else (idx + 1)
+            num = str(raw_num)
             mval = (request.POST.get(f'match_{q.pk}_{num}') or '').strip()
             if mval:
                 match_dict[num] = mval

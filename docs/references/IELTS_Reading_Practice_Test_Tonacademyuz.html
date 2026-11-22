@@ -1,0 +1,1272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>IELTS Academic Reading Practice Test | Tonacademyuz</title>
+<meta name="description" content="Original IELTS-style Academic Reading practice test with 40 questions and a 60-minute timer, by Tonacademyuz." />
+<meta name="author" content="Tonacademyuz" />
+<style>
+  :root {
+    --bg:#ffffff; --bg-alt:#f4f5f7; --bg-panel:#ffffff;
+    --text:#111111; --text-muted:#555;
+    --border:#d4d4d4; --border-strong:#333;
+    --accent:#e51e2a; --select-bg:#cfe3ff; --select-active:#1e6cd8;
+    --footer-bg:#f4f5f7; --btn-bg:#ededed; --btn-bg-hover:#dcdcdc;
+    --arrow-bg:#1f1f1f; --arrow-fg:#ffffff;
+    --correct:#1f9b4d; --wrong:#d62828; --blank:#8a8a8a;
+    --correct-bg:#e7f6ec; --wrong-bg:#fdeaea; --blank-bg:#f1f1f1;
+    --topbar-h:50px; --footer-h:50px;
+  }
+  body.dark {
+    --bg:#1a1a1d; --bg-alt:#232327; --bg-panel:#1f1f22;
+    --text:#ececec; --text-muted:#b5b5b5;
+    --border:#3a3a3f; --border-strong:#cfcfcf;
+    --accent:#ff5c66; --select-bg:#2c4d7a; --select-active:#4a8be0;
+    --footer-bg:#232327; --btn-bg:#2e2e33; --btn-bg-hover:#3a3a40;
+    --arrow-bg:#ececec; --arrow-fg:#1a1a1d;
+    --correct:#4ed684; --wrong:#ff6b6b; --blank:#a0a0a0;
+    --correct-bg:#1d3a28; --wrong-bg:#432325; --blank-bg:#2c2c30;
+  }
+  * { box-sizing:border-box; }
+  html, body { margin:0; padding:0; height:100%; font-family:Arial,Helvetica,sans-serif; background:var(--bg); color:var(--text); overflow:hidden; }
+  .topbar { height:var(--topbar-h); border-bottom:1px solid var(--border); display:flex; align-items:center; padding:0 16px; background:var(--bg); position:relative; z-index:5; }
+  .logo { font-weight:800; font-size:22px; letter-spacing:1px; color:var(--accent); margin-right:20px; user-select:none; }
+  .test-taker { font-size:14px; font-weight:700; white-space:nowrap; }
+  .brand-link { color:var(--text); text-decoration:none; display:inline-flex; align-items:center; gap:6px; padding:4px 8px; border-radius:4px; }
+  .brand-link:hover { background:var(--bg-alt); text-decoration:underline; }
+  .brand-link svg { width:16px; height:16px; flex-shrink:0; }
+  .timer { margin-left:20px; background:var(--bg-alt); border:1px solid var(--border); padding:4px 12px; font-weight:700; font-size:14px; border-radius:4px; font-variant-numeric:tabular-nums; }
+  .timer.warn { color:var(--accent); border-color:var(--accent); }
+  .timer.stopped { opacity:0.7; }
+  .top-controls { margin-left:auto; display:flex; gap:2px; align-items:center; }
+  .top-controls .icon-btn, .top-controls .text-btn {
+    background:transparent; border:none; color:var(--text);
+    padding:6px 10px; cursor:pointer; border-radius:4px;
+    display:inline-flex; align-items:center; justify-content:center;
+    transition:background 0.15s;
+  }
+  .top-controls .icon-btn:hover, .top-controls .text-btn:hover { background:var(--bg-alt); }
+  .top-controls .icon-btn svg { width:20px; height:20px; display:block; }
+  .top-controls .text-btn { font-weight:700; font-size:16px; font-family:inherit; }
+  .top-controls .divider { width:1px; height:26px; background:var(--border); margin:0 6px; }
+
+  .part-header { background:var(--bg-alt); border-bottom:1px solid var(--border); padding:10px 20px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .part-header h2 { margin:0 0 3px 0; font-size:14px; font-weight:700; }
+  .part-header p { margin:0; font-size:12px; color:var(--text-muted); }
+  .practice-note { font-size:11.5px; color:var(--text-muted); }
+
+  .main { position:absolute; top:var(--topbar-h); left:0; right:0; bottom:var(--footer-h); display:flex; flex-direction:column; }
+  .panes { flex:1; display:flex; overflow:hidden; position:relative; min-height:0; }
+  .pane { overflow-y:auto; padding:18px 28px; background:var(--bg-panel); line-height:1.55; font-size:calc(14.5px * var(--font-scale, 1)); -webkit-overflow-scrolling:touch; }
+  .pane.left { width:50%; }
+  .pane.right { flex:1; min-width:0; }
+  .splitter { width:10px; background:var(--bg-alt); border-left:1px solid var(--border); border-right:1px solid var(--border); cursor:col-resize; position:relative; user-select:none; flex-shrink:0; touch-action:none; }
+  .splitter::before { content:''; position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); width:18px; height:18px; background:var(--bg); border:1px solid var(--border); border-radius:3px; background-image:linear-gradient(to right, transparent 6px, var(--text) 6px, var(--text) 7px, transparent 7px, transparent 11px, var(--text) 11px, var(--text) 12px, transparent 12px); }
+
+  .passage h1 { font-size:calc(17px * var(--font-scale, 1)); font-weight:700; margin:0 0 12px 0; text-align:center; }
+  .passage .subtitle { font-style:italic; color:var(--text-muted); font-size:calc(13.5px * var(--font-scale, 1)); margin-bottom:14px; text-align:center; }
+  .passage p { margin:0 0 12px 0; text-align:justify; }
+  .passage .para-letter { font-weight:700; margin-right:6px; }
+  .passage-label { font-weight:700; font-size:14px; margin-bottom:4px; }
+  .passage-time { font-size:13px; margin-bottom:14px; color:var(--text-muted); }
+
+  .qblock { margin-bottom:22px; }
+  .qblock h3 { margin:0 0 6px 0; font-size:14.5px; font-weight:700; }
+  .qblock .instructions { font-size:13px; margin-bottom:12px; }
+  .qblock .instructions strong { font-weight:700; }
+  .qblock .instructions em { font-style:italic; color:var(--text-muted); }
+  .qblock .instructions table { border-collapse:collapse; margin-top:6px; }
+  .qblock .instructions td { padding:1px 10px 1px 0; vertical-align:top; }
+
+  .question { margin-bottom:14px; padding:6px 8px 8px 8px; border-radius:4px; border:1px solid transparent; }
+  .qnum { display:inline-block; min-width:22px; font-weight:700; border:1px solid var(--border-strong); padding:0 4px; margin-right:8px; text-align:center; font-size:12px; }
+  .qstem { font-size:14px; }
+  .options { margin:6px 0 0 32px; }
+  .option { display:flex; align-items:flex-start; gap:8px; padding:4px 6px; cursor:pointer; border-radius:3px; font-size:13.5px; }
+  .option input { margin-top:3px; }
+  .option:hover { background:var(--bg-alt); }
+  .option input[type=radio], .option input[type=checkbox] { accent-color:var(--select-active); flex-shrink:0; }
+  .option.selected { background:var(--select-bg); }
+  .option .opt-letter { font-weight:700; min-width:14px; }
+
+  .matching .question { display:flex; align-items:center; gap:10px; }
+  .matching .qstem { flex:1; }
+  .matching select, .gap-select { background:var(--bg); color:var(--text); border:1px solid var(--border-strong); padding:4px 6px; font-size:13px; font-family:inherit; border-radius:3px; min-width:60px; }
+  .gap-select { margin:0 2px; min-width:70px; }
+
+  .people-list, .endings-box, .classify-box { border:1px solid var(--border-strong); padding:10px 14px; margin:12px 0; background:var(--bg-alt); border-radius:4px; font-size:13px; }
+  .people-list h4, .classify-box h4, .endings-box h4 { margin:0 0 6px 0; font-size:13px; font-weight:700; text-align:center; }
+  .people-list .row, .endings-box .row, .classify-box .row { padding:3px 0; font-size:13px; }
+  .people-list .row b, .endings-box .row b, .classify-box .row b { display:inline-block; width:30px; font-weight:700; }
+  .word-grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:4px 12px; }
+
+  .summary, .notes { font-size:14px; line-height:1.9; }
+  .summary h4 { text-align:center; margin:12px 0; font-size:14px; font-weight:700; }
+  .summary p { margin:0 0 6px 0; }
+  .notes h4 { text-align:center; margin:12px 0; font-size:14.5px; font-weight:700; }
+  .notes h5 { margin:14px 0 6px 0; font-size:13.5px; font-weight:700; }
+  .notes .sub { margin:2px 0 2px 16px; }
+  .notes .sub::before { content:'• '; }
+  .notes .sub.question { padding:0; margin-bottom:2px; }
+  .gap-input { display:inline-block; border:none; border-bottom:1px solid var(--text); background:transparent; color:var(--text); font-size:14px; font-family:inherit; width:130px; padding:1px 4px; margin:0 2px; border-radius:0; }
+  .gap-input:focus { outline:none; border-bottom:2px solid var(--select-active); }
+  .gap-num { font-weight:700; margin:0 2px; }
+  body.submitted input:disabled, body.submitted select:disabled { opacity:1; color:var(--text); -webkit-text-fill-color:var(--text); }
+  body.submitted .option { cursor:default; }
+
+  .footer { position:absolute; bottom:0; left:0; right:0; height:var(--footer-h); background:var(--footer-bg); border-top:1px solid var(--border); display:flex; align-items:center; padding:0 12px; gap:8px; z-index:4; }
+  .footer-parts { display:flex; align-items:center; gap:8px; flex:1; min-width:0; overflow-x:auto; scrollbar-width:thin; }
+  .footer-actions { display:flex; align-items:center; gap:6px; flex-shrink:0; }
+  .part-tab { display:flex; align-items:center; gap:6px; padding:4px 8px; border-radius:3px; cursor:pointer; user-select:none; border:1px solid transparent; flex-shrink:0; }
+  .part-tab:hover { background:var(--bg-alt); }
+  .part-tab.active { background:var(--bg); border:1px solid var(--border); }
+  .part-tab .label { font-weight:700; font-size:13px; white-space:nowrap; }
+  .part-tab .progress { font-size:11.5px; color:var(--text-muted); white-space:nowrap; }
+  .qnav { display:flex; gap:3px; margin-left:2px; flex-wrap:nowrap; }
+  .qbtn { width:22px; height:22px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:11px; cursor:pointer; display:flex; align-items:center; justify-content:center; border-radius:2px; font-family:inherit; padding:0; flex-shrink:0; }
+  .qbtn:hover { background:var(--bg-alt); }
+  .qbtn.current { border:2px solid var(--text); font-weight:700; }
+  .qbtn.answered { background:var(--bg-alt); border-bottom:3px solid var(--select-active); }
+  .qbtn.res-correct { background:var(--correct); color:#fff; border-color:var(--correct); }
+  .qbtn.res-incorrect { background:var(--wrong); color:#fff; border-color:var(--wrong); }
+  .qbtn.res-unanswered { background:var(--blank-bg); color:var(--text-muted); }
+  .nav-arrows { display:flex; gap:4px; }
+  .arrow-btn { width:32px; height:32px; background:var(--btn-bg); color:var(--text); border:1px solid var(--border); border-radius:2px; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:16px; }
+  .arrow-btn.dark { background:var(--arrow-bg); color:var(--arrow-fg); border-color:var(--arrow-bg); }
+  .submit-btn { height:34px; padding:0 16px; background:#0b1f4d; color:#fff; border:none; border-radius:4px; cursor:pointer; font-weight:700; font-size:14px; font-family:inherit; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; box-shadow:0 1px 3px rgba(0,0,0,0.2); }
+  .submit-btn:hover { opacity:0.92; }
+  .submit-btn svg { width:16px; height:16px; }
+
+  .user-highlight { background:#f4ff55; padding:1px 0; }
+  body.dark .user-highlight { background:#8a9100; color:#fff; }
+
+  .highlight-popup { position:absolute; display:none; background:var(--bg-panel); border:1px solid var(--border); border-radius:8px; box-shadow:0 6px 16px rgba(0,0,0,0.18); padding:4px; z-index:200; align-items:center; gap:2px; font-size:13.5px; user-select:none; }
+  .highlight-popup.visible { display:inline-flex; }
+  .highlight-popup button { background:transparent; border:none; padding:8px 12px; cursor:pointer; color:var(--text); border-radius:5px; display:inline-flex; align-items:center; gap:8px; font-family:inherit; font-size:13.5px; font-weight:500; }
+  .highlight-popup button:hover { background:var(--bg-alt); }
+  .highlight-popup .hp-swatch { display:inline-block; width:16px; height:16px; background:#f4ff55; border-radius:3px; flex-shrink:0; }
+  .highlight-popup .hp-close { padding:6px 10px; font-size:18px; color:var(--text-muted); line-height:1; }
+
+  .pane::-webkit-scrollbar { width:10px; }
+  .pane::-webkit-scrollbar-track { background:var(--bg-alt); }
+  .pane::-webkit-scrollbar-thumb { background:var(--border); border-radius:5px; }
+
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,0.6); display:none; align-items:center; justify-content:center; z-index:100; padding:20px; }
+  .overlay.visible { display:flex; }
+  .modal { background:var(--bg-panel); color:var(--text); border:1px solid var(--border); border-radius:8px; max-width:820px; width:100%; max-height:90vh; overflow-y:auto; padding:28px 32px; box-shadow:0 10px 40px rgba(0,0,0,0.4); }
+  .modal h2 { margin:0 0 6px 0; color:var(--accent); font-size:24px; text-align:center; }
+  .modal .score-big { text-align:center; font-size:44px; font-weight:800; margin:14px 0 4px; }
+  .modal .score-sub { text-align:center; font-size:14px; color:var(--text-muted); margin-bottom:6px; }
+  .modal .score-stats { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin:10px 0 4px; }
+  .stat-pill { font-size:13px; font-weight:700; padding:5px 12px; border-radius:20px; }
+  .stat-pill.correct { background:var(--correct-bg); color:var(--correct); }
+  .stat-pill.incorrect { background:var(--wrong-bg); color:var(--wrong); }
+  .stat-pill.unanswered { background:var(--blank-bg); color:var(--text-muted); }
+  .part-scores { display:flex; justify-content:center; gap:18px; flex-wrap:wrap; font-size:13px; color:var(--text-muted); margin-top:6px; }
+  .modal .actions { display:flex; gap:10px; justify-content:center; margin-top:22px; flex-wrap:wrap; }
+  .modal button { background:var(--accent); color:#fff; border:none; padding:9px 22px; font-size:14px; font-weight:600; border-radius:4px; cursor:pointer; font-family:inherit; }
+  .modal button.secondary { background:var(--btn-bg); color:var(--text); border:1px solid var(--border); }
+  .modal button:hover { opacity:0.9; }
+
+  .confirm-modal { max-width:480px; text-align:center; }
+  .confirm-modal p { font-size:14.5px; line-height:1.5; margin:12px 0; }
+  .unanswered-list { font-size:13px; color:var(--text-muted); background:var(--bg-alt); border-radius:6px; padding:10px 12px; margin-top:8px; line-height:1.6; word-wrap:break-word; }
+
+  .cta-box { margin:20px 0 6px; padding:20px 22px; border-radius:10px; border:2px solid var(--accent); background:var(--bg-alt); text-align:center; }
+  .cta-box h3 { margin:0 0 8px; font-size:19px; color:var(--text); }
+  .cta-box p { margin:0 0 14px; font-size:14.5px; line-height:1.5; color:var(--text); }
+  .cta-btn { display:inline-flex; align-items:center; gap:8px; background:var(--accent); color:#fff !important; text-decoration:none; font-weight:800; font-size:16px; padding:13px 28px; border-radius:6px; box-shadow:0 3px 10px rgba(229,30,42,0.35); }
+  .cta-btn:hover { opacity:0.92; }
+  .cta-btn svg { width:18px; height:18px; }
+
+  .review-section { margin-top:20px; }
+  .review-section h3 { margin:0 0 8px 0; font-size:15px; border-bottom:1px solid var(--border); padding-bottom:6px; }
+  .result-table { width:100%; border-collapse:collapse; font-size:13px; }
+  .result-table th { text-align:left; font-weight:700; padding:6px 8px; background:var(--bg-alt); border-bottom:1px solid var(--border); }
+  .result-table td { padding:6px 8px; border-bottom:1px solid var(--border); vertical-align:top; word-break:break-word; }
+  .result-table td.num { font-weight:700; width:44px; }
+  .result-table .blank-ans { color:var(--text-muted); font-style:italic; }
+  .status { display:inline-block; font-weight:700; font-size:12px; padding:2px 8px; border-radius:12px; white-space:nowrap; }
+  .status.correct { background:var(--correct-bg); color:var(--correct); }
+  .status.incorrect { background:var(--wrong-bg); color:var(--wrong); }
+  .status.unanswered { background:var(--blank-bg); color:var(--text-muted); }
+  .result-note { font-size:12px; color:var(--text-muted); margin-top:6px; }
+  .modal-footnote { text-align:center; font-size:12px; color:var(--text-muted); margin-top:16px; }
+  .modal-footnote a { color:inherit; }
+
+
+  /* ---------- Branded results header ---------- */
+  .result-hero { position:relative; overflow:hidden; margin:-28px -32px 0; padding:24px 32px 26px; border-radius:8px 8px 0 0;
+    background:radial-gradient(ellipse at 20% 0%, #2a1a6e 0%, transparent 55%), radial-gradient(ellipse at 90% 100%, #0e3a8a 0%, transparent 55%), linear-gradient(160deg, #070b24 0%, #0b1440 55%, #150b3a 100%);
+    color:#eef1ff; }
+  .result-hero > *:not(.stars) { position:relative; z-index:1; }
+  .stars { position:absolute; inset:0; z-index:0; pointer-events:none; }
+  .star { position:absolute; border-radius:50%; background:#fff; animation:twinkle var(--d,3s) ease-in-out infinite; animation-delay:var(--delay,0s); }
+  @keyframes twinkle { 0%,100% { opacity:var(--o,0.8); } 50% { opacity:0.15; } }
+  @media (prefers-reduced-motion: reduce) { .star { animation:none; } }
+  .hero-brand { display:flex; align-items:center; justify-content:center; gap:12px; text-decoration:none; color:#fff; margin:0 auto 14px; width:max-content; max-width:100%; padding:4px 14px 4px 4px; border-radius:40px; transition:background 0.15s; }
+  .hero-brand:hover { background:rgba(255,255,255,0.07); }
+  .hero-logo { width:58px; height:58px; flex-shrink:0; filter:drop-shadow(0 0 10px rgba(90,140,255,0.55)); }
+  .hero-brand-text { display:flex; flex-direction:column; align-items:flex-start; line-height:1.2; }
+  .hero-brand-name { font-size:20px; font-weight:800; letter-spacing:0.5px; background:linear-gradient(90deg, #8fd3ff, #b69cff 55%, #ff9be6); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .hero-brand-handle { font-size:12.5px; color:#aab6ff; display:inline-flex; align-items:center; gap:5px; }
+  .hero-brand-handle svg { width:13px; height:13px; }
+  .hero-tagline { text-align:center; font-size:12px; letter-spacing:1.5px; text-transform:uppercase; color:#9aa6e8; margin-bottom:10px; }
+  .modal .result-hero h2 { color:#ffffff; }
+  .modal .result-hero .score-big { color:#ffffff; text-shadow:0 0 18px rgba(120,160,255,0.55); }
+  .modal .result-hero .score-sub, .result-hero .part-scores { color:#b9c2f0; }
+  @media (max-width: 768px) {
+    .result-hero { margin:-20px -16px 0; padding:20px 16px 22px; }
+    .hero-logo { width:48px; height:48px; }
+    .hero-brand-name { font-size:18px; }
+    .hero-tagline { font-size:10.5px; letter-spacing:0.8px; }
+  }
+
+  .hidden { display:none !important; }
+
+  /* ---------- Tablet & mobile ---------- */
+  @media (max-width: 900px) {
+    .part-tab .progress { display:none; }
+    .part-tab.active .progress { display:inline; }
+  }
+  @media (max-width: 768px) {
+    :root { --footer-h:94px; }
+    .topbar { padding:0 8px; }
+    .test-taker { font-size:13px; }
+    .brand-link { padding:4px 4px; }
+    .timer { margin-left:6px; padding:3px 8px; font-size:13px; }
+    .top-controls .icon-btn, .top-controls .text-btn { padding:6px 6px; }
+    .top-controls .text-btn { font-size:14px; }
+    #btn-fullscreen, .top-controls .divider { display:none; }
+    .part-header { padding:7px 12px; }
+    .practice-note { display:none; }
+    .panes { flex-direction:column; }
+    .pane { padding:14px 16px; }
+    .pane.left { width:100%; height:45%; flex:none; }
+    .pane.right { flex:1; min-height:0; }
+    .splitter { width:100%; height:12px; border-left:none; border-right:none; border-top:1px solid var(--border); border-bottom:1px solid var(--border); cursor:row-resize; flex-shrink:0; }
+    .splitter::before { background-image:linear-gradient(to bottom, transparent 6px, var(--text) 6px, var(--text) 7px, transparent 7px, transparent 10px, var(--text) 10px, var(--text) 11px, transparent 11px); width:28px; height:16px; }
+    .footer { flex-wrap:wrap; height:var(--footer-h); padding:6px 8px; align-content:space-between; gap:6px; }
+    .footer-parts { width:100%; flex:none; padding-bottom:2px; }
+    .footer-actions { width:100%; justify-content:space-between; }
+    .qbtn { width:26px; height:26px; font-size:12px; }
+    .options { margin-left:8px; }
+    .matching .question { flex-wrap:wrap; }
+    .modal { padding:20px 16px; }
+    .modal .score-big { font-size:38px; }
+    .word-grid { grid-template-columns:repeat(2, 1fr); }
+    .result-table { font-size:12.5px; }
+    .result-table th, .result-table td { padding:5px 5px; }
+  }
+  @media (max-width: 420px) {
+    .cta-btn { padding:12px 18px; font-size:15px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="test-taker">
+    <a class="brand-link" href="https://t.me/tonacademyuz" target="_blank" rel="noopener noreferrer" title="Tonacademyuz on Telegram (@tonacademyuz)">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.94 4.3 18.7 19.6c-.24 1.07-.88 1.34-1.78.83l-4.93-3.63-2.38 2.29c-.26.26-.48.48-.99.48l.35-5.02 9.14-8.26c.4-.35-.09-.55-.62-.2L6.2 13.2l-4.86-1.52c-1.06-.33-1.08-1.06.22-1.57L20.6 2.77c.88-.33 1.65.2 1.34 1.53z"/></svg>
+      Tonacademyuz
+    </a>
+  </div>
+  <div class="timer" id="timer" aria-live="off">60:00</div>
+  <div class="top-controls">
+    <button id="btn-fullscreen" class="icon-btn" title="Fullscreen" aria-label="Fullscreen">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/>
+        <path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>
+      </svg>
+    </button>
+    <div class="divider"></div>
+    <button id="btn-font-down" class="icon-btn" title="Decrease font size" aria-label="Decrease font size"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg></button>
+    <button id="btn-font-up" class="icon-btn" title="Increase font size" aria-label="Increase font size"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/><line x1="11" y1="8" x2="11" y2="14"/></svg></button>
+  </div>
+</div>
+
+<div class="main">
+  <div class="part-header">
+    <div>
+      <h2 id="part-title">Part 1</h2>
+      <p id="part-sub">Read the text and answer questions 1-13.</p>
+    </div>
+    <div class="practice-note">Original IELTS-style practice by Tonacademyuz &middot; not an official IELTS test</div>
+  </div>
+  <div class="panes">
+    <div class="pane left" id="passagePane">
+
+      <!-- ============== PASSAGE 1 ============== -->
+      <div class="passage" id="passage-1">
+        <div class="passage-label">READING PASSAGE 1</div>
+        <div class="passage-time">You should spend about 20 minutes on Questions 1-13, which are based on Reading Passage 1 below.</div>
+        <h1>Holding Back the North Sea</h1>
+        <div class="subtitle">How a national disaster led the Netherlands to rethink its defences against flooding</div>
+
+        <p>Around a quarter of the Netherlands lies below sea level, and for centuries its inhabitants have protected their land with a combination of dykes, drainage channels and wind-driven pumps. This long tradition of water management, however, did not prevent catastrophe on the night of 31 January 1953, when a severe storm over the North Sea coincided with a spring tide &ndash; one of the highest tides of the month. Water levels along the south-western coast rose far above normal, and dykes gave way in many places. In the province of Zeeland and on the surrounding islands, entire villages were submerged before dawn. More than 1,800 people died in the Netherlands, tens of thousands of farm animals were drowned, and large areas of agricultural land remained under salt water for months.</p>
+
+        <p>Within weeks, the government had appointed a committee of engineers and other specialists to work out how such a disaster could be prevented in future. Their central recommendation was bold but simple. Rather than strengthening hundreds of kilometres of existing dykes, the country should shorten its coastline by sealing off the estuaries of the south-west with a series of dams. A shorter coastline would be easier to defend, and the inland waters behind the new dams would no longer be exposed to the full force of the sea. The proposals became known as the Delta Plan, and in 1958 they were given a legal basis by the Delta Act.</p>
+
+        <p>The early stages of the plan went largely as intended. The smaller estuaries were dealt with first, so that engineers could gain experience and refine their methods before tackling the wider and deeper ones. Each project provided lessons that were applied to the next, and over the following two decades one inlet after another was closed off from the sea.</p>
+
+        <p>The largest estuary of all, the Eastern Scheldt, presented a different kind of problem. According to the original plan, it too was to be closed completely, and work on a solid dam had already begun. As construction progressed, however, opposition grew. A complete closure would have turned the estuary into a lake, destroying a rich saltwater environment that supported large numbers of fish and birds as well as an important oyster and mussel industry. Fishermen, shellfish farmers, environmental campaigners and many local residents argued that the environmental loss would be too great. At a time when public concern about the environment was rising across Europe, their protests found support among politicians, and in the mid-1970s the government decided to change course.</p>
+
+        <p>Instead of a dam, engineers were asked to design a storm surge barrier: a structure that would remain open under normal conditions, allowing the tides to flow in and out, but that could be shut when a dangerous storm approached. This was a far more demanding task. The solution consisted of 65 enormous concrete pillars, each made on an artificial island created nearby and then carried into position by a purpose-built ship. Between the pillars hang 62 steel gates, each 40 metres wide. Normally the gates are raised, but when forecasters expect the water to rise three metres above the standard reference level used in the Netherlands, they are lowered to seal off the estuary. The barrier was officially opened in 1986, and it is often described as one of the greatest engineering achievements of the twentieth century.</p>
+
+        <p>The open design has not been without consequences. Because the barrier partly restricts the movement of water, the currents within the estuary have become weaker. As a result, less sand is carried onto the sandbanks and mudflats that are exposed at low tide, and these areas are slowly being worn away. Since the flats are important feeding grounds for wading birds, this gradual erosion is a matter of concern, and in some places sand has been added artificially to slow the process. Even so, the estuary has kept its saltwater character, which would have been lost entirely if the original dam had been completed.</p>
+
+        <p>The final element of the Delta Works was completed in 1997, more than forty years after the flood. Here the challenge was to protect the city of Rotterdam without disrupting the shipping route that connects Europe's largest port to the sea. Any structure that permanently blocked the 360-metre-wide waterway would have been unacceptable. The engineers' answer, the Maeslant barrier, consists of two curved steel gates, each attached to an arm comparable in length to the height of the Eiffel Tower. When not in use, the gates rest in dry docks on either bank. If the water at Rotterdam is predicted to rise more than three metres above the reference level, a computer system closes the barrier automatically, with no need for a human decision. The docks are flooded, the gates float out into the waterway, and they are then filled with water so that they sink to the bottom and form a wall.</p>
+
+        <p>The Maeslant barrier is tested every year, but it has been closed against a real storm only a few times. Some engineers point out that rising sea levels may require it to close far more often in the future, which would cause greater disruption to shipping. The Delta Works, in other words, were designed for the climate of the twentieth century, and the question of how they should be adapted for the twenty-first is already being debated.</p>
+      </div>
+
+      <!-- ============== PASSAGE 2 ============== -->
+      <div class="passage hidden" id="passage-2">
+        <div class="passage-label">READING PASSAGE 2</div>
+        <div class="passage-time">You should spend about 20 minutes on Questions 14-26, which are based on Reading Passage 2 below.</div>
+        <h1>Intelligence Without a Brain</h1>
+        <div class="subtitle">A humble organism from the forest floor is changing the way scientists think about problem-solving</div>
+
+        <p><span class="para-letter">A</span>On damp logs and decaying leaves in forests around the world lives an organism that looks rather like a spill of yellow paint. <em>Physarum polycephalum</em> is commonly called a slime mould, but the name is misleading: it is not a mould, nor any other kind of fungus, and biologists now place it in the same broad group as amoebas. For much of its life it exists as a single, enormous cell containing a great many nuclei, which spreads across surfaces as a branching network of tubes. Through these tubes, its watery interior flows rhythmically back and forth, carrying nutrients and allowing the whole organism to creep forward at a rate of a few centimetres an hour. It has no brain and no nerves.</p>
+
+        <p><span class="para-letter">B</span>Yet this unpromising creature has repeatedly surprised the scientists who study it. In 2000, a team of Japanese researchers led by Toshiyuki Nakagaki cut a slime mould into pieces and placed them throughout a small plastic maze. The pieces soon grew and joined together until they formed a single organism that filled every corridor. The researchers then placed food &ndash; small blocks of jelly containing ground oat flakes &ndash; at the entrance and the exit. Within hours, the branches that had extended into dead ends began to shrink, until all that remained was one thick tube connecting the two food sources along the shortest route through the maze. Reported in the journal <em>Nature</em>, the experiment attracted wide attention, since it seemed to show a single cell solving a problem that people usually associate with planning.</p>
+
+        <p><span class="para-letter">C</span>How can an organism without a brain achieve such a result? The answer appears to lie in a simple rule. When it first encounters a new area, the slime mould sends out tubes in every direction. Tubes that carry a strong flow of material, such as those leading towards food, become thicker, while those carrying little flow gradually become thinner and eventually disappear. No part of the organism needs to &lsquo;know&rsquo; where the food is or which path is best; an efficient network emerges from countless local adjustments, each responding only to conditions at one particular point. In this sense, the mould does not so much solve a problem as allow a solution to form.</p>
+
+        <p><span class="para-letter">D</span>A decade later, some of the same researchers, working with colleagues in Britain, set the mould a more ambitious task. They placed oat flakes on a flat, moist surface in a pattern matching the positions of the cities around Tokyo, and introduced the slime mould at the point representing Tokyo itself. Because the organism avoids bright light, they illuminated certain areas to stand for mountains and stretches of water, where railway lines would be difficult to build. Within about a day, the mould had linked the food sources with a network that closely resembled the real railway system of the Tokyo region. Comparisons showed that it was similar to the human-designed system in its efficiency, its cost and its ability to keep functioning if one connection was broken. The researchers then used their observations to develop a mathematical model of the mould's behaviour, which they suggested could help engineers to design transport and communication networks.</p>
+
+        <p><span class="para-letter">E</span>Other experiments have explored whether the mould can make use of information about its past. As it moves, <em>Physarum</em> leaves behind a trail of non-living slime, and in 2012 a team of researchers in Australia and France showed that it tends to avoid ground it has already covered. To find out whether this helps it to navigate, they set the organism a task commonly used to evaluate robots: reaching a food source hidden behind a U-shaped barrier. On a clean surface, the mould almost always found its way around the obstacle. When the researchers coated the surface with slime beforehand, so that the organism could no longer distinguish explored areas from unexplored ones, it was far less successful. The trail, they concluded, functions as a kind of external memory &ndash; a record of where the organism has been, stored not inside its body but in its surroundings.</p>
+
+        <p><span class="para-letter">F</span>Perhaps most surprisingly, the mould also appears capable of a simple form of learning. In a series of experiments carried out in France and published in 2016, slime moulds had to cross a bridge treated with a substance that was harmless but unpleasant to them, such as quinine, in order to reach food. At first they moved across the bridge slowly and reluctantly. Over several days, however, they crossed more and more quickly, eventually behaving as if the substance were not there at all. This kind of learning, known as habituation, had previously been demonstrated mainly in animals with nervous systems.</p>
+
+        <p><span class="para-letter">G</span>Whether any of this amounts to intelligence is a matter of debate. Some scientists argue that the word should be reserved for organisms with brains, and that describing a slime mould as intelligent confuses an efficient physical process with genuine understanding. Others reply that intelligence is better defined by what an organism achieves &ndash; finding food, avoiding danger, adapting to change &ndash; than by the structures it uses to achieve it. Whichever view is correct, the humble slime mould has encouraged researchers to consider how complex, apparently purposeful behaviour can arise from very simple components, a question that matters as much to the designers of robots and computer networks as it does to biologists.</p>
+      </div>
+
+      <!-- ============== PASSAGE 3 ============== -->
+      <div class="passage hidden" id="passage-3">
+        <div class="passage-label">READING PASSAGE 3</div>
+        <div class="passage-time">You should spend about 20 minutes on Questions 27-40, which are based on Reading Passage 3 below.</div>
+        <h1>Science and the Unrepeatable Result</h1>
+        <div class="subtitle">Why do so many published findings fail when other researchers test them again?</div>
+
+        <p>Few principles are as central to science as the idea that a finding should not depend on who obtained it. If an experiment shows that a particular technique improves memory, another team following the same procedure ought to observe the same improvement. This is what scientists mean by replication, and it is generally treated as the foundation on which reliable knowledge is built. It is therefore surprising how rarely, until recently, anyone actually checked. Journals were eager to publish new discoveries but showed little interest in studies that simply repeated earlier work, and researchers, whose careers depend on their publications, consequently had little reason to undertake them.</p>
+
+        <p>That situation began to change in the early 2010s, when a number of well-known findings in psychology proved difficult to reproduce. The most influential response was a project coordinated by the Center for Open Science in the United States, in which some 270 researchers attempted to repeat 100 studies published in 2008 in three leading psychology journals. The results, which appeared in 2015, were sobering. Although 97 per cent of the original studies had reported statistically significant results, only 36 per cent of the repeat studies did so, and the effects they found were, on average, about half as large as those originally reported. Similar projects in economics, medicine and other fields have since produced mixed results, with some areas performing considerably better than others.</p>
+
+        <p>It would be easy to read these figures as proof that much of psychology is simply wrong, and some commentators did exactly that. I think this conclusion is mistaken, or at least premature. A failed replication does not show that the original finding was false. The second study may have differed in some small but important way; it may have been carried out with a different population; or it may itself have been the unlucky one. What a low replication rate does show is that a single study, however carefully conducted, provides weaker evidence than we have tended to assume. That is a less dramatic conclusion, but in my view a far more useful one.</p>
+
+        <p>Why should published findings be less reliable than they appear? Part of the answer lies in what is known as publication bias. Studies that find a clear effect are more likely to be submitted to journals and more likely to be accepted. Studies that find nothing are often abandoned &ndash; a tendency that the psychologist Robert Rosenthal described in 1979 as the &lsquo;file drawer problem&rsquo;. If twenty teams test the same false idea, chance alone may allow one of them to obtain an apparently significant result; if only that study is published, the research literature will contain a finding with no basis in reality. Added to this is the considerable freedom that researchers have in analysing their data. Decisions about which participants to exclude, which measurements to report and which statistical tests to apply may each seem reasonable in isolation, yet together they make it surprisingly easy to arrive at a positive result. Few researchers who make such choices are deliberately dishonest; most are simply responding, often unconsciously, to a system that rewards striking results.</p>
+
+        <p>Several reforms have been proposed. The most widely discussed is pre-registration, in which researchers publicly record their hypotheses and their planned methods of analysis before collecting any data. This makes it much harder to adjust an analysis after the results are known. A more radical version is the &lsquo;registered report&rsquo;, a format now offered by a growing number of journals, in which a study is reviewed and accepted for publication on the basis of its design, before any results exist. Because the decision to publish no longer depends on whether the findings are exciting, the incentive to produce positive results is greatly reduced.</p>
+
+        <p>These are welcome developments, but I believe their supporters sometimes claim too much for them. Pre-registration is valuable for studies that test a clear prediction, but much important research is exploratory: a scientist notices something unexpected and follows it up. Requiring every study to be planned in detail in advance would risk discouraging exactly the kind of curiosity that has led to many important discoveries. Moreover, a pre-registered plan is only useful if someone checks whether it was actually followed, and there is evidence that this does not always happen. The danger is that pre-registration becomes a label that confers credibility rather than a practice that earns it.</p>
+
+        <p>The deeper problem, as I see it, is not methodological but cultural. As long as appointments and research funding depend heavily on the number of papers a scientist publishes in prestigious journals, and as long as those journals prefer novelty, researchers will be under pressure to produce eye-catching results quickly. Technical reforms can reduce the damage this does, but they cannot remove its cause. What is needed is a change in what the scientific community values: replication studies treated as genuine contributions rather than unoriginal chores, and careful work that yields a modest or negative result recognised as being just as worthwhile as a surprising discovery.</p>
+
+        <p>There are encouraging signs. Large collaborative replication projects are now relatively common, some funding bodies have begun to support them explicitly, and research students increasingly learn about these issues as part of their training. Paradoxically, then, the replication crisis may turn out to be one of the healthiest episodes in the recent history of science. A discipline that is willing to test its own foundations, and to publish the uncomfortable results, is demonstrating precisely the capacity for self-correction that is supposed to distinguish science from other ways of understanding the world.</p>
+      </div>
+
+    </div>
+
+    <div class="splitter" id="splitter" title="Drag to resize"></div>
+
+    <div class="pane right" id="questionsPane">
+
+      <!-- ============== QUESTIONS PART 1 ============== -->
+      <div class="part-questions" id="questions-1">
+
+        <div class="qblock">
+          <h3>Questions 1-6</h3>
+          <div class="instructions">
+            Do the following statements agree with the information given in Reading Passage 1?<br>
+            Choose
+            <table>
+              <tr><td><strong>TRUE</strong></td><td>if the statement agrees with the information</td></tr>
+              <tr><td><strong>FALSE</strong></td><td>if the statement contradicts the information</td></tr>
+              <tr><td><strong>NOT GIVEN</strong></td><td>if there is no information on this</td></tr>
+            </table>
+          </div>
+
+          <div class="question" data-q="1"><div><span class="qnum">1</span><span class="qstem">The 1953 flood happened when a storm occurred at the same time as a particularly high tide.</span></div>
+            <div class="options">
+              <label class="option"><input type="radio" name="q1" value="TRUE"> TRUE</label>
+              <label class="option"><input type="radio" name="q1" value="FALSE"> FALSE</label>
+              <label class="option"><input type="radio" name="q1" value="NOT GIVEN"> NOT GIVEN</label>
+            </div>
+          </div>
+          <div class="question" data-q="2"><div><span class="qnum">2</span><span class="qstem">The committee appointed after the flood advised that all existing dykes should be made stronger.</span></div>
+            <div class="options">
+              <label class="option"><input type="radio" name="q2" value="TRUE"> TRUE</label>
+              <label class="option"><input type="radio" name="q2" value="FALSE"> FALSE</label>
+              <label class="option"><input type="radio" name="q2" value="NOT GIVEN"> NOT GIVEN</label>
+            </div>
+          </div>
+          <div class="question" data-q="3"><div><span class="qnum">3</span><span class="qstem">The order in which the estuaries were closed was intended to allow engineers to learn before attempting more difficult projects.</span></div>
+            <div class="options">
+              <label class="option"><input type="radio" name="q3" value="TRUE"> TRUE</label>
+              <label class="option"><input type="radio" name="q3" value="FALSE"> FALSE</label>
+              <label class="option"><input type="radio" name="q3" value="NOT GIVEN"> NOT GIVEN</label>
+            </div>
+          </div>
+          <div class="question" data-q="4"><div><span class="qnum">4</span><span class="qstem">Shellfish farmers were the first group to oppose the complete closure of the Eastern Scheldt.</span></div>
+            <div class="options">
+              <label class="option"><input type="radio" name="q4" value="TRUE"> TRUE</label>
+              <label class="option"><input type="radio" name="q4" value="FALSE"> FALSE</label>
+              <label class="option"><input type="radio" name="q4" value="NOT GIVEN"> NOT GIVEN</label>
+            </div>
+          </div>
+          <div class="question" data-q="5"><div><span class="qnum">5</span><span class="qstem">Replacing the planned dam with a barrier increased the total cost of the Delta Works.</span></div>
+            <div class="options">
+              <label class="option"><input type="radio" name="q5" value="TRUE"> TRUE</label>
+              <label class="option"><input type="radio" name="q5" value="FALSE"> FALSE</label>
+              <label class="option"><input type="radio" name="q5" value="NOT GIVEN"> NOT GIVEN</label>
+            </div>
+          </div>
+          <div class="question" data-q="6"><div><span class="qnum">6</span><span class="qstem">The concrete pillars of the Eastern Scheldt barrier were built in the places where they now stand.</span></div>
+            <div class="options">
+              <label class="option"><input type="radio" name="q6" value="TRUE"> TRUE</label>
+              <label class="option"><input type="radio" name="q6" value="FALSE"> FALSE</label>
+              <label class="option"><input type="radio" name="q6" value="NOT GIVEN"> NOT GIVEN</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="qblock">
+          <h3>Questions 7-13</h3>
+          <div class="instructions">
+            Complete the notes below.<br>
+            Choose <strong>ONE WORD AND/OR A NUMBER</strong> from the passage for each answer.
+          </div>
+          <div class="notes">
+            <h4>Two Dutch storm surge barriers</h4>
+            <h5>The Eastern Scheldt barrier</h5>
+            <div class="sub question" data-q="7">65 concrete pillars support <span class="gap-num">7</span><input class="gap-input" data-q="7" type="text" autocomplete="off" spellcheck="false" aria-label="Answer 7" /> steel gates</div>
+            <div class="sub question" data-q="8">gates are lowered when the water is expected to rise <span class="gap-num">8</span><input class="gap-input" data-q="8" type="text" autocomplete="off" spellcheck="false" aria-label="Answer 8" /> metres above the reference level</div>
+            <div class="sub">officially opened in 1986</div>
+            <h5>Effects of the open design</h5>
+            <div class="sub question" data-q="9">weaker <span class="gap-num">9</span><input class="gap-input" data-q="9" type="text" autocomplete="off" spellcheck="false" aria-label="Answer 9" /> in the estuary mean that less sand reaches the sandbanks and mudflats</div>
+            <div class="sub question" data-q="10">this erosion is a concern because the flats provide food for <span class="gap-num">10</span><input class="gap-input" data-q="10" type="text" autocomplete="off" spellcheck="false" aria-label="Answer 10" /> birds</div>
+            <h5>The Maeslant barrier</h5>
+            <div class="sub">protects Rotterdam without permanently blocking ships</div>
+            <div class="sub question" data-q="11">the waterway it protects is <span class="gap-num">11</span><input class="gap-input" data-q="11" type="text" autocomplete="off" spellcheck="false" aria-label="Answer 11" /> metres wide</div>
+            <div class="sub question" data-q="12">when not needed, the gates are kept in <span class="gap-num">12</span><input class="gap-input" data-q="12" type="text" autocomplete="off" spellcheck="false" aria-label="Answer 12" /> docks on both banks</div>
+            <div class="sub question" data-q="13">a <span class="gap-num">13</span><input class="gap-input" data-q="13" type="text" autocomplete="off" spellcheck="false" aria-label="Answer 13" /> system decides when the barrier should close</div>
+            <div class="sub">the gates are filled with water so that they sink</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============== QUESTIONS PART 2 ============== -->
+      <div class="part-questions hidden" id="questions-2">
+
+        <div class="qblock matching">
+          <h3>Questions 14-20</h3>
+          <div class="instructions">
+            Reading Passage 2 has seven paragraphs, <strong>A-G</strong>.<br>
+            Choose the correct heading for each paragraph from the list of headings below.
+          </div>
+          <div class="people-list">
+            <h4>List of Headings</h4>
+            <div class="row"><b>i</b> Recreating a real-world network on a small scale</div>
+            <div class="row"><b>ii</b> Changing behaviour after repeated exposure</div>
+            <div class="row"><b>iii</b> The organism's role in forest ecosystems</div>
+            <div class="row"><b>iv</b> An organism that is not what its name suggests</div>
+            <div class="row"><b>v</b> Divided opinions about how to describe the findings</div>
+            <div class="row"><b>vi</b> Doubts about the reliability of an early experiment</div>
+            <div class="row"><b>vii</b> Finding the shortest route through a puzzle</div>
+            <div class="row"><b>viii</b> Navigation aided by traces of earlier movement</div>
+            <div class="row"><b>ix</b> Practical applications already in commercial use</div>
+            <div class="row"><b>x</b> A simple explanation for apparently clever behaviour</div>
+          </div>
+          <div class="question" data-q="14"><span class="qnum">14</span><span class="qstem">Paragraph A</span><select data-q="14" aria-label="Answer 14"><option value=""></option><option>i</option><option>ii</option><option>iii</option><option>iv</option><option>v</option><option>vi</option><option>vii</option><option>viii</option><option>ix</option><option>x</option></select></div>
+          <div class="question" data-q="15"><span class="qnum">15</span><span class="qstem">Paragraph B</span><select data-q="15" aria-label="Answer 15"><option value=""></option><option>i</option><option>ii</option><option>iii</option><option>iv</option><option>v</option><option>vi</option><option>vii</option><option>viii</option><option>ix</option><option>x</option></select></div>
+          <div class="question" data-q="16"><span class="qnum">16</span><span class="qstem">Paragraph C</span><select data-q="16" aria-label="Answer 16"><option value=""></option><option>i</option><option>ii</option><option>iii</option><option>iv</option><option>v</option><option>vi</option><option>vii</option><option>viii</option><option>ix</option><option>x</option></select></div>
+          <div class="question" data-q="17"><span class="qnum">17</span><span class="qstem">Paragraph D</span><select data-q="17" aria-label="Answer 17"><option value=""></option><option>i</option><option>ii</option><option>iii</option><option>iv</option><option>v</option><option>vi</option><option>vii</option><option>viii</option><option>ix</option><option>x</option></select></div>
+          <div class="question" data-q="18"><span class="qnum">18</span><span class="qstem">Paragraph E</span><select data-q="18" aria-label="Answer 18"><option value=""></option><option>i</option><option>ii</option><option>iii</option><option>iv</option><option>v</option><option>vi</option><option>vii</option><option>viii</option><option>ix</option><option>x</option></select></div>
+          <div class="question" data-q="19"><span class="qnum">19</span><span class="qstem">Paragraph F</span><select data-q="19" aria-label="Answer 19"><option value=""></option><option>i</option><option>ii</option><option>iii</option><option>iv</option><option>v</option><option>vi</option><option>vii</option><option>viii</option><option>ix</option><option>x</option></select></div>
+          <div class="question" data-q="20"><span class="qnum">20</span><span class="qstem">Paragraph G</span><select data-q="20" aria-label="Answer 20"><option value=""></option><option>i</option><option>ii</option><option>iii</option><option>iv</option><option>v</option><option>vi</option><option>vii</option><option>viii</option><option>ix</option><option>x</option></select></div>
+        </div>
+
+        <div class="qblock">
+          <h3>Questions 21-22</h3>
+          <div class="instructions">
+            Choose <strong>TWO</strong> letters, <strong>A-E</strong>.<br>
+            Which <strong>TWO</strong> of the following statements about the experiment based on the Tokyo region are true?
+          </div>
+          <div class="question" data-q="21-22">
+            <div class="options">
+              <label class="option"><input type="checkbox" name="q21_22" value="A"> <span class="opt-letter">A</span><span>The slime mould was placed at several different points at the same time.</span></label>
+              <label class="option"><input type="checkbox" name="q21_22" value="B"> <span class="opt-letter">B</span><span>Light was used to represent features of the landscape.</span></label>
+              <label class="option"><input type="checkbox" name="q21_22" value="C"> <span class="opt-letter">C</span><span>The network that formed was identical to the real railway system.</span></label>
+              <label class="option"><input type="checkbox" name="q21_22" value="D"> <span class="opt-letter">D</span><span>The network took less than an hour to form.</span></label>
+              <label class="option"><input type="checkbox" name="q21_22" value="E"> <span class="opt-letter">E</span><span>The researchers' observations led to the creation of a mathematical model.</span></label>
+            </div>
+          </div>
+        </div>
+
+        <div class="qblock">
+          <h3>Questions 23-26</h3>
+          <div class="instructions">
+            Complete the sentences below.<br>
+            Choose <strong>NO MORE THAN TWO WORDS</strong> from the passage for each answer.
+          </div>
+          <div class="summary">
+            <p class="question" data-q="23"><span class="qnum">23</span>In the maze experiment, parts of the organism that had grown into <input class="gap-input" data-q="23" type="text" autocomplete="off" spellcheck="false" aria-label="Answer 23" /> gradually became smaller.</p>
+            <p class="question" data-q="24"><span class="qnum">24</span>The 2012 study used a navigation test that is often applied to <input class="gap-input" data-q="24" type="text" autocomplete="off" spellcheck="false" aria-label="Answer 24" />.</p>
+            <p class="question" data-q="25"><span class="qnum">25</span>The organism performed much worse when the surface had been covered with <input class="gap-input" data-q="25" type="text" autocomplete="off" spellcheck="false" aria-label="Answer 25" /> in advance.</p>
+            <p class="question" data-q="26"><span class="qnum">26</span>In the 2016 experiments, the substance on the bridge was <input class="gap-input" data-q="26" type="text" autocomplete="off" spellcheck="false" aria-label="Answer 26" /> but unpleasant to the slime mould.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============== QUESTIONS PART 3 ============== -->
+      <div class="part-questions hidden" id="questions-3">
+
+        <div class="qblock">
+          <h3>Questions 27-31</h3>
+          <div class="instructions">Choose the correct letter, <strong>A, B, C</strong> or <strong>D</strong>.</div>
+
+          <div class="question" data-q="27"><div><span class="qnum">27</span><span class="qstem">According to the first paragraph, why were replication studies rarely carried out in the past?</span></div>
+            <div class="options">
+              <label class="option"><input type="radio" name="q27" value="A"> <span class="opt-letter">A</span><span>Researchers regarded the results of earlier studies as reliable.</span></label>
+              <label class="option"><input type="radio" name="q27" value="B"> <span class="opt-letter">B</span><span>Such studies offered little benefit to the people who conducted them.</span></label>
+              <label class="option"><input type="radio" name="q27" value="C"> <span class="opt-letter">C</span><span>The procedures used in original studies were seldom made public.</span></label>
+              <label class="option"><input type="radio" name="q27" value="D"> <span class="opt-letter">D</span><span>Funding organisations had rules that prevented them from supporting such work.</span></label>
+            </div>
+          </div>
+          <div class="question" data-q="28"><div><span class="qnum">28</span><span class="qstem">What did the project published in 2015 find about the repeat studies?</span></div>
+            <div class="options">
+              <label class="option"><input type="radio" name="q28" value="A"> <span class="opt-letter">A</span><span>Roughly a third of them produced statistically significant results.</span></label>
+              <label class="option"><input type="radio" name="q28" value="B"> <span class="opt-letter">B</span><span>They were carried out by the authors of the original studies.</span></label>
+              <label class="option"><input type="radio" name="q28" value="C"> <span class="opt-letter">C</span><span>The effects they found were about twice as large as the original ones.</span></label>
+              <label class="option"><input type="radio" name="q28" value="D"> <span class="opt-letter">D</span><span>Most of them produced results that contradicted the original findings.</span></label>
+            </div>
+          </div>
+          <div class="question" data-q="29"><div><span class="qnum">29</span><span class="qstem">In the third paragraph, the writer argues that a failed replication</span></div>
+            <div class="options">
+              <label class="option"><input type="radio" name="q29" value="A"> <span class="opt-letter">A</span><span>proves that the original researchers made errors.</span></label>
+              <label class="option"><input type="radio" name="q29" value="B"> <span class="opt-letter">B</span><span>should lead to the original study being withdrawn.</span></label>
+              <label class="option"><input type="radio" name="q29" value="C"> <span class="opt-letter">C</span><span>shows that individual studies are less conclusive than often believed.</span></label>
+              <label class="option"><input type="radio" name="q29" value="D"> <span class="opt-letter">D</span><span>is usually caused by differences in the populations studied.</span></label>
+            </div>
+          </div>
+          <div class="question" data-q="30"><div><span class="qnum">30</span><span class="qstem">The writer refers to &lsquo;twenty teams&rsquo; in the fourth paragraph in order to</span></div>
+            <div class="options">
+              <label class="option"><input type="radio" name="q30" value="A"> <span class="opt-letter">A</span><span>show how chance can lead to misleading findings being published.</span></label>
+              <label class="option"><input type="radio" name="q30" value="B"> <span class="opt-letter">B</span><span>suggest that research teams should cooperate more closely.</span></label>
+              <label class="option"><input type="radio" name="q30" value="C"> <span class="opt-letter">C</span><span>criticise researchers for repeating one another's experiments.</span></label>
+              <label class="option"><input type="radio" name="q30" value="D"> <span class="opt-letter">D</span><span>explain why journals receive too many submissions.</span></label>
+            </div>
+          </div>
+          <div class="question" data-q="31"><div><span class="qnum">31</span><span class="qstem">What is the writer's main point about the choices researchers make when analysing data?</span></div>
+            <div class="options">
+              <label class="option"><input type="radio" name="q31" value="A"> <span class="opt-letter">A</span><span>Most researchers who make questionable choices are aware of doing so.</span></label>
+              <label class="option"><input type="radio" name="q31" value="B"> <span class="opt-letter">B</span><span>Each choice may be sensible, but their combined effect can be misleading.</span></label>
+              <label class="option"><input type="radio" name="q31" value="C"> <span class="opt-letter">C</span><span>Statistical tests are too complex for many researchers to apply correctly.</span></label>
+              <label class="option"><input type="radio" name="q31" value="D"> <span class="opt-letter">D</span><span>Excluding participants from a study can rarely be justified.</span></label>
+            </div>
+          </div>
+        </div>
+
+        <div class="qblock">
+          <h3>Questions 32-36</h3>
+          <div class="instructions">
+            Do the following statements agree with the claims of the writer in Reading Passage 3?<br>
+            Choose
+            <table>
+              <tr><td><strong>YES</strong></td><td>if the statement agrees with the claims of the writer</td></tr>
+              <tr><td><strong>NO</strong></td><td>if the statement contradicts the claims of the writer</td></tr>
+              <tr><td><strong>NOT GIVEN</strong></td><td>if it is impossible to say what the writer thinks about this</td></tr>
+            </table>
+          </div>
+          <div class="question" data-q="32"><div><span class="qnum">32</span><span class="qstem">Some commentators drew conclusions from the 2015 results too hastily.</span></div>
+            <div class="options">
+              <label class="option"><input type="radio" name="q32" value="YES"> YES</label>
+              <label class="option"><input type="radio" name="q32" value="NO"> NO</label>
+              <label class="option"><input type="radio" name="q32" value="NOT GIVEN"> NOT GIVEN</label>
+            </div>
+          </div>
+          <div class="question" data-q="33"><div><span class="qnum">33</span><span class="qstem">Pre-registration should be compulsory for every scientific study.</span></div>
+            <div class="options">
+              <label class="option"><input type="radio" name="q33" value="YES"> YES</label>
+              <label class="option"><input type="radio" name="q33" value="NO"> NO</label>
+              <label class="option"><input type="radio" name="q33" value="NOT GIVEN"> NOT GIVEN</label>
+            </div>
+          </div>
+          <div class="question" data-q="34"><div><span class="qnum">34</span><span class="qstem">Exploratory research has led to more important discoveries than research designed to test a prediction.</span></div>
+            <div class="options">
+              <label class="option"><input type="radio" name="q34" value="YES"> YES</label>
+              <label class="option"><input type="radio" name="q34" value="NO"> NO</label>
+              <label class="option"><input type="radio" name="q34" value="NOT GIVEN"> NOT GIVEN</label>
+            </div>
+          </div>
+          <div class="question" data-q="35"><div><span class="qnum">35</span><span class="qstem">Technical reforms are capable of removing the underlying cause of unreliable research findings.</span></div>
+            <div class="options">
+              <label class="option"><input type="radio" name="q35" value="YES"> YES</label>
+              <label class="option"><input type="radio" name="q35" value="NO"> NO</label>
+              <label class="option"><input type="radio" name="q35" value="NOT GIVEN"> NOT GIVEN</label>
+            </div>
+          </div>
+          <div class="question" data-q="36"><div><span class="qnum">36</span><span class="qstem">The replication crisis may eventually prove to have been good for science.</span></div>
+            <div class="options">
+              <label class="option"><input type="radio" name="q36" value="YES"> YES</label>
+              <label class="option"><input type="radio" name="q36" value="NO"> NO</label>
+              <label class="option"><input type="radio" name="q36" value="NOT GIVEN"> NOT GIVEN</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="qblock">
+          <h3>Questions 37-40</h3>
+          <div class="instructions">
+            Complete the summary using the list of words, <strong>A-I</strong>, below.
+          </div>
+          <div class="endings-box">
+            <div class="word-grid">
+              <div class="row"><b>A</b> design</div>
+              <div class="row"><b>B</b> verification</div>
+              <div class="row"><b>C</b> curiosity</div>
+              <div class="row"><b>D</b> alter</div>
+              <div class="row"><b>E</b> accuracy</div>
+              <div class="row"><b>F</b> culture</div>
+              <div class="row"><b>G</b> novelty</div>
+              <div class="row"><b>H</b> replicate</div>
+              <div class="row"><b>I</b> training</div>
+            </div>
+          </div>
+          <div class="summary">
+            <h4>Proposed solutions and their limits</h4>
+            <p>Pre-registration requires scientists to record their plans in advance, which makes it difficult to
+              <span class="question" data-q="37"><span class="qnum">37</span><select class="gap-select" data-q="37" aria-label="Answer 37"><option value=""></option><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option><option value="E">E</option><option value="F">F</option><option value="G">G</option><option value="H">H</option><option value="I">I</option></select></span>
+              an analysis once the results are known. With registered reports, a study is accepted on the basis of its
+              <span class="question" data-q="38"><span class="qnum">38</span><select class="gap-select" data-q="38" aria-label="Answer 38"><option value=""></option><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option><option value="E">E</option><option value="F">F</option><option value="G">G</option><option value="H">H</option><option value="I">I</option></select></span>,
+              so researchers have less reason to seek positive results. The writer warns, however, that a pre-registered plan is of limited value without proper
+              <span class="question" data-q="39"><span class="qnum">39</span><select class="gap-select" data-q="39" aria-label="Answer 39"><option value=""></option><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option><option value="E">E</option><option value="F">F</option><option value="G">G</option><option value="H">H</option><option value="I">I</option></select></span>
+              to confirm that it was followed. In the writer's view, the real difficulty lies in the
+              <span class="question" data-q="40"><span class="qnum">40</span><select class="gap-select" data-q="40" aria-label="Answer 40"><option value=""></option><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option><option value="E">E</option><option value="F">F</option><option value="G">G</option><option value="H">H</option><option value="I">I</option></select></span>
+              of science, in which a researcher's career depends largely on publications in prestigious journals.</p>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<div class="footer">
+  <div class="footer-parts">
+    <div class="part-tab active" data-part="1">
+      <span class="label">Part 1</span>
+      <span class="progress" id="progress-1">0 of 13</span>
+      <div class="qnav" id="qnav-1"></div>
+    </div>
+    <div class="part-tab" data-part="2">
+      <span class="label">Part 2</span>
+      <span class="progress" id="progress-2">0 of 13</span>
+      <div class="qnav hidden" id="qnav-2"></div>
+    </div>
+    <div class="part-tab" data-part="3">
+      <span class="label">Part 3</span>
+      <span class="progress" id="progress-3">0 of 14</span>
+      <div class="qnav hidden" id="qnav-3"></div>
+    </div>
+  </div>
+  <div class="footer-actions">
+    <div class="nav-arrows">
+      <button class="arrow-btn" id="prevBtn" title="Previous question" aria-label="Previous question">&#8592;</button>
+      <button class="arrow-btn dark" id="nextBtn" title="Next question" aria-label="Next question">&#8594;</button>
+    </div>
+    <button class="submit-btn" id="submitBtn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+      <span id="submitLabel">Submit Test</span>
+    </button>
+  </div>
+</div>
+
+<div class="highlight-popup" id="highlightPopup">
+  <button class="hp-action" id="hpHighlight">
+    <span class="hp-swatch"></span>Highlight
+  </button>
+  <button class="hp-action" id="hpRemove">Remove highlight</button>
+  <button class="hp-close" id="hpClose" title="Close">&times;</button>
+</div>
+
+<div class="overlay" id="confirmOverlay" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+  <div class="modal confirm-modal">
+    <h2 id="confirmTitle">Submit your test?</h2>
+    <p id="confirmText"></p>
+    <div class="unanswered-list hidden" id="unansweredList"></div>
+    <p style="font-size:13px;color:var(--text-muted);">After submitting, you will not be able to change your answers.</p>
+    <div class="actions">
+      <button class="secondary" id="confirmCancel" type="button">Return to test</button>
+      <button id="confirmSubmit" type="button">Submit test</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="overlay" role="dialog" aria-modal="true">
+  <div class="modal" id="modal"></div>
+</div>
+
+<script>
+(function () {
+'use strict';
+
+// ===========================
+// Answer key (scoring only)
+// ===========================
+const answerKey = JSON.parse(atob('eyIxIjpbIlRSVUUiXSwiMiI6WyJGQUxTRSJdLCIzIjpbIlRSVUUiXSwiNCI6WyJOT1QgR0lWRU4iXSwiNSI6WyJOT1QgR0lWRU4iXSwiNiI6WyJGQUxTRSJdLCI3IjpbIjYyIiwic2l4dHktdHdvIiwic2l4dHkgdHdvIl0sIjgiOlsiMyIsInRocmVlIl0sIjkiOlsiY3VycmVudHMiXSwiMTAiOlsid2FkaW5nIl0sIjExIjpbIjM2MCIsInRocmVlIGh1bmRyZWQgYW5kIHNpeHR5IiwidGhyZWUgaHVuZHJlZCBzaXh0eSJdLCIxMiI6WyJkcnkiXSwiMTMiOlsiY29tcHV0ZXIiXSwiMTQiOlsiaXYiXSwiMTUiOlsidmlpIl0sIjE2IjpbIngiXSwiMTciOlsiaSJdLCIxOCI6WyJ2aWlpIl0sIjE5IjpbImlpIl0sIjIwIjpbInYiXSwiZzIxIjpbIkIiLCJFIl0sIjIzIjpbImRlYWQgZW5kcyIsImRlYWQtZW5kcyJdLCIyNCI6WyJyb2JvdHMiXSwiMjUiOlsic2xpbWUiLCJub24tbGl2aW5nIHNsaW1lIl0sIjI2IjpbImhhcm1sZXNzIl0sIjI3IjpbIkIiXSwiMjgiOlsiQSJdLCIyOSI6WyJDIl0sIjMwIjpbIkEiXSwiMzEiOlsiQiJdLCIzMiI6WyJZRVMiXSwiMzMiOlsiTk8iXSwiMzQiOlsiTk9UIEdJVkVOIl0sIjM1IjpbIk5PIl0sIjM2IjpbIllFUyJdLCIzNyI6WyJEIl0sIjM4IjpbIkEiXSwiMzkiOlsiQiJdLCI0MCI6WyJGIl19'));
+
+const partRanges = { 1: [1, 13], 2: [14, 26], 3: [27, 40] };
+const partTitles = { 1: 'Holding Back the North Sea', 2: 'Intelligence Without a Brain', 3: 'Science and the Unrepeatable Result' };
+const TOTAL = 40;
+const WEBSITE_URL = 'https://tonacademy.uz';
+const TELEGRAM_URL = 'https://t.me/tonacademyuz';
+const BRAND_LOGO = 'data:image/png;base64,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';
+
+// Choose-TWO groups: group name -> the two question numbers it covers
+const checkboxGroups = { q21_22: [21, 22] };
+const groupOfQuestion = { 21: 'q21_22', 22: 'q21_22' };
+
+function partOf(n) {
+  for (const p of [1, 2, 3]) { const [s, e] = partRanges[p]; if (n >= s && n <= e) return p; }
+  return 1;
+}
+
+// Build nav buttons
+const qButtons = {};
+for (const part of [1, 2, 3]) {
+  const nav = document.getElementById('qnav-' + part);
+  const [start, end] = partRanges[part];
+  for (let n = start; n <= end; n++) {
+    const btn = document.createElement('button');
+    btn.className = 'qbtn';
+    btn.type = 'button';
+    btn.textContent = n;
+    btn.dataset.q = n;
+    btn.setAttribute('aria-label', 'Question ' + n);
+    btn.addEventListener('click', (e) => { e.stopPropagation(); focusQuestion(n); });
+    nav.appendChild(btn);
+    qButtons[n] = btn;
+  }
+}
+
+let currentPart = 1;
+let currentQ = 1;
+let submitted = false;
+
+function switchPart(part) {
+  currentPart = part;
+  for (let p = 1; p <= 3; p++) {
+    document.getElementById('passage-' + p).classList.toggle('hidden', p !== part);
+    document.getElementById('questions-' + p).classList.toggle('hidden', p !== part);
+    document.getElementById('qnav-' + p).classList.toggle('hidden', p !== part);
+    document.querySelector(`.part-tab[data-part="${p}"]`).classList.toggle('active', p === part);
+  }
+  document.getElementById('part-title').textContent = 'Part ' + part;
+  const [s, e] = partRanges[part];
+  document.getElementById('part-sub').textContent = `Read the text and answer questions ${s}-${e}.`;
+  document.getElementById('passagePane').scrollTop = 0;
+  document.getElementById('questionsPane').scrollTop = 0;
+  focusQuestion(s, false);
+}
+
+document.querySelectorAll('.part-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    const part = parseInt(tab.dataset.part, 10);
+    if (part !== currentPart) switchPart(part);
+  });
+});
+
+function focusQuestion(num, smooth = true) {
+  if (partOf(num) !== currentPart) { switchPart(partOf(num)); }
+  currentQ = num;
+  Object.values(qButtons).forEach(b => b.classList.remove('current'));
+  if (qButtons[num]) {
+    qButtons[num].classList.add('current');
+    try { qButtons[num].scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
+  }
+  const inputEl = document.querySelector(`.gap-input[data-q="${num}"]`);
+  let target = document.querySelector(`.question[data-q="${num}"]`) || inputEl;
+  if (!target && groupOfQuestion[num]) {
+    const qs = checkboxGroups[groupOfQuestion[num]];
+    target = document.querySelector(`.question[data-q="${qs[0]}-${qs[1]}"]`);
+  }
+  if (target && target.scrollIntoView) target.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
+  if (inputEl && !submitted && window.matchMedia('(hover: hover)').matches) {
+    try { inputEl.focus({ preventScroll: true }); } catch (e) {}
+  }
+}
+
+// Answers stored per question number
+const answers = {};
+const groupSelections = { q21_22: [] };
+
+function setSingleAnswer(num, val) {
+  if (submitted) return;
+  if (val && val.toString().trim() !== '') {
+    answers[num] = val.toString().trim();
+    if (qButtons[num]) qButtons[num].classList.add('answered');
+  } else {
+    delete answers[num];
+    if (qButtons[num]) qButtons[num].classList.remove('answered');
+  }
+  updateProgress();
+}
+function updateProgress() {
+  for (const part of [1, 2, 3]) {
+    const [s, e] = partRanges[part];
+    let cnt = 0;
+    for (let n = s; n <= e; n++) if (answers[n] !== undefined) cnt++;
+    document.getElementById('progress-' + part).textContent = `${cnt} of ${e - s + 1}`;
+  }
+}
+function unansweredQuestions() {
+  const list = [];
+  for (let n = 1; n <= TOTAL; n++) if (answers[n] === undefined) list.push(n);
+  return list;
+}
+
+// Gap inputs
+document.querySelectorAll('.gap-input').forEach(inp => {
+  inp.addEventListener('input', () => setSingleAnswer(parseInt(inp.dataset.q, 10), inp.value));
+  inp.addEventListener('focus', () => {
+    const q = parseInt(inp.dataset.q, 10);
+    currentQ = q;
+    Object.values(qButtons).forEach(b => b.classList.remove('current'));
+    if (qButtons[q]) qButtons[q].classList.add('current');
+  });
+});
+// Radios
+document.querySelectorAll('input[type=radio]').forEach(r => {
+  r.addEventListener('change', () => {
+    const q = parseInt(r.name.replace('q', ''), 10);
+    setSingleAnswer(q, r.value);
+    document.querySelectorAll(`input[name="${r.name}"]`).forEach(o => o.closest('.option').classList.remove('selected'));
+    r.closest('.option').classList.add('selected');
+    currentQ = q;
+    Object.values(qButtons).forEach(b => b.classList.remove('current'));
+    if (qButtons[q]) qButtons[q].classList.add('current');
+  });
+});
+// Selects
+document.querySelectorAll('select[data-q]').forEach(sel => {
+  sel.addEventListener('change', () => setSingleAnswer(parseInt(sel.dataset.q, 10), sel.value));
+  sel.addEventListener('focus', () => {
+    const q = parseInt(sel.dataset.q, 10);
+    currentQ = q;
+    Object.values(qButtons).forEach(b => b.classList.remove('current'));
+    if (qButtons[q]) qButtons[q].classList.add('current');
+  });
+});
+// Checkboxes (choose TWO)
+function updateCheckboxGroup(groupName) {
+  if (submitted) return;
+  const checked = Array.from(document.querySelectorAll(`input[name="${groupName}"]:checked`)).map(c => c.value);
+  groupSelections[groupName] = checked;
+  document.querySelectorAll(`input[name="${groupName}"]`).forEach(c => {
+    c.closest('.option').classList.toggle('selected', c.checked);
+  });
+  const allBoxes = document.querySelectorAll(`input[name="${groupName}"]`);
+  if (checked.length >= 2) allBoxes.forEach(c => { if (!c.checked) c.disabled = true; });
+  else allBoxes.forEach(c => { c.disabled = false; });
+  const [qa, qb] = checkboxGroups[groupName];
+  [qa, qb].forEach((q, i) => {
+    if (checked.length > i) { answers[q] = checked[i]; if (qButtons[q]) qButtons[q].classList.add('answered'); }
+    else { delete answers[q]; if (qButtons[q]) qButtons[q].classList.remove('answered'); }
+  });
+  updateProgress();
+}
+document.querySelectorAll('input[type=checkbox]').forEach(c => {
+  c.addEventListener('change', () => updateCheckboxGroup(c.name));
+});
+
+// Prev / Next
+document.getElementById('prevBtn').addEventListener('click', () => { if (currentQ > 1) focusQuestion(currentQ - 1); });
+document.getElementById('nextBtn').addEventListener('click', () => { if (currentQ < TOTAL) focusQuestion(currentQ + 1); });
+
+// Splitter (mouse + touch)
+const splitter = document.getElementById('splitter');
+const leftPane = document.querySelector('.pane.left');
+const panes = document.querySelector('.panes');
+const stackedMQ = window.matchMedia('(max-width: 768px)');
+let dragging = false;
+splitter.addEventListener('pointerdown', (e) => {
+  dragging = true;
+  try { splitter.setPointerCapture(e.pointerId); } catch (err) {}
+  document.body.style.userSelect = 'none';
+  e.preventDefault();
+});
+splitter.addEventListener('pointermove', (e) => {
+  if (!dragging) return;
+  const rect = panes.getBoundingClientRect();
+  if (stackedMQ.matches) {
+    const y = e.clientY - rect.top;
+    if (y > 100 && y < rect.height - 100) leftPane.style.height = y + 'px';
+  } else {
+    const x = e.clientX - rect.left;
+    if (x > 200 && x < rect.width - 200) leftPane.style.width = x + 'px';
+  }
+});
+function endDrag() { dragging = false; document.body.style.userSelect = ''; }
+splitter.addEventListener('pointerup', endDrag);
+splitter.addEventListener('pointercancel', endDrag);
+const resetPaneSize = () => { leftPane.style.width = ''; leftPane.style.height = ''; };
+if (stackedMQ.addEventListener) stackedMQ.addEventListener('change', resetPaneSize);
+else if (stackedMQ.addListener) stackedMQ.addListener(resetPaneSize);
+
+// Highlight popup
+const highlightPopup = document.getElementById('highlightPopup');
+let savedRange = null;
+let lastPointerType = 'mouse';
+function isInsidePane(node) {
+  const passagePane = document.getElementById('passagePane');
+  const questionsPane = document.getElementById('questionsPane');
+  let n = node;
+  while (n) {
+    if (n === passagePane || n === questionsPane) return true;
+    n = n.parentNode;
+  }
+  return false;
+}
+function positionPopupAtSelection() {
+  const sel = window.getSelection();
+  if (!sel.rangeCount || sel.isCollapsed) return false;
+  const range = sel.getRangeAt(0);
+  if (!isInsidePane(range.commonAncestorContainer)) return false;
+  const rect = range.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return false;
+  savedRange = range.cloneRange();
+  const popupW = 320;
+  let top = rect.top + window.scrollY - 50;
+  if (lastPointerType === 'touch' || top < window.scrollY + 8) top = rect.bottom + window.scrollY + 8;
+  let left = rect.left + window.scrollX;
+  const maxLeft = window.scrollX + window.innerWidth - Math.min(popupW, window.innerWidth - 16) - 8;
+  if (left > maxLeft) left = maxLeft;
+  if (left < window.scrollX + 8) left = window.scrollX + 8;
+  highlightPopup.style.top = top + 'px';
+  highlightPopup.style.left = left + 'px';
+  highlightPopup.classList.add('visible');
+  return true;
+}
+function hidePopup() { highlightPopup.classList.remove('visible'); }
+document.addEventListener('pointerdown', (e) => { lastPointerType = e.pointerType || 'mouse'; }, true);
+document.addEventListener('mouseup', (e) => {
+  if (highlightPopup.contains(e.target)) return;
+  setTimeout(() => { if (!positionPopupAtSelection()) hidePopup(); }, 0);
+});
+let selTimer = null;
+document.addEventListener('selectionchange', () => {
+  if (lastPointerType !== 'touch') return;
+  clearTimeout(selTimer);
+  selTimer = setTimeout(() => { if (!positionPopupAtSelection()) hidePopup(); }, 450);
+});
+document.addEventListener('mousedown', (e) => { if (!highlightPopup.contains(e.target)) hidePopup(); });
+document.addEventListener('scroll', hidePopup, true);
+
+function unwrapHighlight(span) {
+  const parent = span.parentNode;
+  while (span.firstChild) parent.insertBefore(span.firstChild, span);
+  parent.removeChild(span);
+  parent.normalize();
+}
+document.getElementById('hpHighlight').addEventListener('click', () => {
+  if (!savedRange) return;
+  const range = savedRange;
+  const containsControls = (() => {
+    try { return !!range.cloneContents().querySelector('input, select, textarea, button, label'); } catch (e) { return true; }
+  })();
+  try {
+    if (!containsControls) {
+      const span = document.createElement('span');
+      span.className = 'user-highlight';
+      span.appendChild(range.extractContents());
+      range.insertNode(span);
+    } else {
+      throw new Error('fallback');
+    }
+  } catch (err) {
+    const root = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentNode;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) => (range.intersectsNode(node) && node.textContent.trim() && !node.parentNode.closest('select, option, button')) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
+    });
+    const texts = []; let t;
+    while ((t = walker.nextNode())) texts.push(t);
+    texts.forEach(tn => {
+      const w = document.createElement('span');
+      w.className = 'user-highlight';
+      tn.parentNode.insertBefore(w, tn);
+      w.appendChild(tn);
+    });
+  }
+  window.getSelection().removeAllRanges();
+  hidePopup();
+});
+document.getElementById('hpRemove').addEventListener('click', () => {
+  if (!savedRange) return;
+  const range = savedRange;
+  [document.getElementById('passagePane'), document.getElementById('questionsPane')].forEach(pane => {
+    pane.querySelectorAll('.user-highlight').forEach(span => {
+      try { if (range.intersectsNode(span)) unwrapHighlight(span); } catch (e) {}
+    });
+  });
+  let node = range.commonAncestorContainer;
+  while (node && node.nodeType !== 1) node = node.parentNode;
+  while (node && node !== document.body) {
+    if (node.classList && node.classList.contains('user-highlight')) { unwrapHighlight(node); break; }
+    node = node.parentNode;
+  }
+  window.getSelection().removeAllRanges();
+  hidePopup();
+});
+document.getElementById('hpClose').addEventListener('click', hidePopup);
+
+
+// Fullscreen
+document.getElementById('btn-fullscreen').addEventListener('click', () => {
+  if (!document.fullscreenElement) { if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
+  else if (document.exitFullscreen) document.exitFullscreen();
+});
+
+// Font size
+let fontScale = 1;
+function applyFontScale() { document.documentElement.style.setProperty('--font-scale', fontScale); }
+document.getElementById('btn-font-down').addEventListener('click', () => { fontScale = Math.max(0.75, +(fontScale - 0.1).toFixed(2)); applyFontScale(); });
+document.getElementById('btn-font-up').addEventListener('click', () => { fontScale = Math.min(1.6, +(fontScale + 0.1).toFixed(2)); applyFontScale(); });
+
+// Timer: 60 minutes
+const timerEl = document.getElementById('timer');
+let secondsLeft = 60 * 60;
+function renderTimer() {
+  const m = Math.floor(secondsLeft / 60);
+  const s = secondsLeft % 60;
+  timerEl.textContent = String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
+let timerInterval = setInterval(() => {
+  if (submitted) return;
+  secondsLeft = Math.max(0, secondsLeft - 1);
+  renderTimer();
+  if (secondsLeft <= 5 * 60) timerEl.classList.add('warn');
+  if (secondsLeft <= 0) {
+    clearInterval(timerInterval);
+    closeConfirm();
+    grade(true);
+  }
+}, 1000);
+
+// ===========================
+// Grading
+// ===========================
+function normalize(s) {
+  return s.toString().toLowerCase()
+    .replace(/[‘’“”]/g, '')
+    .replace(/[.,;:!?'"`()]/g, '')
+    .replace(/\s+/g, ' ').trim();
+}
+function isCorrectSingle(qNum, userAns) {
+  if (userAns === undefined || userAns === null || userAns === '') return false;
+  return answerKey[qNum].some(k => normalize(k) === normalize(userAns));
+}
+function displayAnswer(qNum, value) {
+  if (!value) return '';
+  const sel = document.querySelector(`select[data-q="${qNum}"]`);
+  if (sel && sel.classList.contains('gap-select')) {
+    const words = {};
+    document.querySelectorAll('.word-grid .row').forEach(r => {
+      const letter = r.querySelector('b').textContent.trim();
+      words[letter] = r.textContent.replace(letter, '').trim();
+    });
+    return words[value] ? `${value} (${words[value]})` : value;
+  }
+  return value;
+}
+function gradeGroup(groupName) {
+  const qs = checkboxGroups[groupName];
+  const correct = answerKey['g' + qs[0]].slice().sort();
+  const picks = (groupSelections[groupName] || []).slice().sort();
+  const hits = picks.filter(p => correct.includes(p));
+  const misses = picks.filter(p => !correct.includes(p));
+  const remainingCorrect = correct.filter(c => !hits.includes(c));
+  return qs.map((q, i) => {
+    if (i < hits.length) return { n: q, user: hits[i], correct: hits[i], status: 'correct' };
+    const j = i - hits.length;
+    const user = misses[j] || '';
+    return { n: q, user, correct: remainingCorrect[j], status: user ? 'incorrect' : 'unanswered' };
+  });
+}
+
+function lockResponses() {
+  document.querySelectorAll('#questionsPane input, #questionsPane select').forEach(el => { el.disabled = true; });
+  document.body.classList.add('submitted');
+}
+
+let lastResult = null;
+function grade(timeUp = false) {
+  if (submitted) return;
+  submitted = true;
+  clearInterval(timerInterval);
+  timerEl.classList.add('stopped');
+  lockResponses();
+
+  const rows = [];
+  const doneGroups = new Set();
+  for (let n = 1; n <= TOTAL; n++) {
+    const g = groupOfQuestion[n];
+    if (g) {
+      if (!doneGroups.has(g)) { doneGroups.add(g); rows.push(...gradeGroup(g)); }
+      continue;
+    }
+    const userAns = answers[n] ?? '';
+    const ok = isCorrectSingle(n, userAns);
+    rows.push({ n, user: userAns, correct: answerKey[n][0], status: !userAns ? 'unanswered' : (ok ? 'correct' : 'incorrect') });
+  }
+  rows.sort((a, b) => a.n - b.n);
+  const score = rows.filter(r => r.status === 'correct').length;
+
+  rows.forEach(r => {
+    const b = qButtons[r.n];
+    if (!b) return;
+    b.classList.remove('answered', 'current');
+    b.classList.add('res-' + r.status);
+    b.title = 'Question ' + r.n + ': ' + r.status;
+  });
+
+  document.getElementById('submitLabel').textContent = 'View Results';
+  lastResult = { score, rows, timeUp };
+  showResults(lastResult);
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+}
+const statusLabel = { correct: 'Correct', incorrect: 'Incorrect', unanswered: 'Unanswered' };
+
+function showResults({ score, rows, timeUp }) {
+  const modal = document.getElementById('modal');
+  const overlay = document.getElementById('overlay');
+  const count = st => rows.filter(r => r.status === st).length;
+  const partScore = p => { const [s, e] = partRanges[p]; return rows.filter(r => r.n >= s && r.n <= e && r.status === 'correct').length + '/' + (e - s + 1); };
+
+  const renderRow = (r) => `
+    <tr class="row-${r.status}">
+      <td class="num">${r.n}</td>
+      <td>${r.user ? escapeHtml(displayAnswer(r.n, r.user)) : '<span class="blank-ans">(no answer)</span>'}</td>
+      <td>${escapeHtml(displayAnswer(r.n, r.correct))}</td>
+      <td><span class="status ${r.status}">${statusLabel[r.status]}</span></td>
+    </tr>`;
+  const renderPart = (p) => {
+    const [s, e] = partRanges[p];
+    const partRows = rows.filter(r => r.n >= s && r.n <= e);
+    return `
+      <div class="review-section">
+        <h3>Part ${p} &mdash; ${escapeHtml(partTitles[p])} (Questions ${s}-${e})</h3>
+        <table class="result-table">
+          <thead><tr><th>Q</th><th>Your answer</th><th>Correct answer</th><th>Result</th></tr></thead>
+          <tbody>${partRows.map(renderRow).join('')}</tbody>
+        </table>
+        ${p === 2 ? '<div class="result-note">Questions 21-22: the two correct letters may be given in either order.</div>' : ''}
+      </div>`;
+  };
+
+  modal.innerHTML = `
+    <div class="result-hero">
+    <div class="stars" aria-hidden="true"></div>
+    <a class="hero-brand" href="${TELEGRAM_URL}" target="_blank" rel="noopener noreferrer" title="Tonacademyuz on Telegram">
+      <img class="hero-logo" src="${BRAND_LOGO}" alt="Tonacademyuz logo">
+      <span class="hero-brand-text">
+        <span class="hero-brand-name">Tonacademyuz</span>
+        <span class="hero-brand-handle"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.94 4.3 18.7 19.6c-.24 1.07-.88 1.34-1.78.83l-4.93-3.63-2.38 2.29c-.26.26-.48.48-.99.48l.35-5.02 9.14-8.26c.4-.35-.09-.55-.62-.2L6.2 13.2l-4.86-1.52c-1.06-.33-1.08-1.06.22-1.57L20.6 2.77c.88-.33 1.65.2 1.34 1.53z"/></svg>@tonacademyuz</span>
+      </span>
+    </a>
+    <div class="hero-tagline">IELTS Academic Reading &middot; Practice Test</div>
+    <h2>${timeUp ? "Time's up &mdash; your test has been submitted" : 'Test submitted'}</h2>
+    <div class="score-big" id="finalScore">${score} / ${TOTAL}</div>
+    <div class="score-sub">Total score</div>
+    <div class="score-stats">
+      <span class="stat-pill correct">${count('correct')} correct</span>
+      <span class="stat-pill incorrect">${count('incorrect')} incorrect</span>
+      <span class="stat-pill unanswered">${count('unanswered')} unanswered</span>
+    </div>
+    <div class="part-scores"><span>Part 1: ${partScore(1)}</span><span>Part 2: ${partScore(2)}</span><span>Part 3: ${partScore(3)}</span></div>
+    </div>
+
+    <div class="cta-box" id="ctaBox">
+      <h3>Understand your mistakes with Tonacademyuz</h3>
+      <p>Subscribe on our website to access detailed explanations and learn why each answer is correct.</p>
+      <a class="cta-btn" id="ctaBtn" href="${WEBSITE_URL}" target="_blank" rel="noopener noreferrer">
+        Get detailed explanations
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+      </a>
+    </div>
+
+    ${renderPart(1)}
+    ${renderPart(2)}
+    ${renderPart(3)}
+
+    <div class="actions">
+      <button class="secondary" id="closeReview" type="button">Close and view my test</button>
+    </div>
+    <div class="modal-footnote">Original IELTS-style practice material by <a href="${TELEGRAM_URL}" target="_blank" rel="noopener noreferrer">Tonacademyuz</a>. This is not an official IELTS test, and scores are for practice only.</div>
+  `;
+  const starBox = modal.querySelector('.stars');
+  for (let i = 0; i < 70; i++) {
+    const st = document.createElement('span');
+    st.className = 'star';
+    const size = Math.random() < 0.85 ? 1 + Math.random() * 1.2 : 2 + Math.random() * 1.2;
+    st.style.cssText = `left:${(Math.random() * 100).toFixed(2)}%;top:${(Math.random() * 100).toFixed(2)}%;width:${size.toFixed(1)}px;height:${size.toFixed(1)}px;--o:${(0.45 + Math.random() * 0.55).toFixed(2)};--d:${(2 + Math.random() * 3).toFixed(1)}s;--delay:${(Math.random() * 3).toFixed(1)}s;`;
+    starBox.appendChild(st);
+  }
+  overlay.classList.add('visible');
+  modal.scrollTop = 0;
+  document.getElementById('closeReview').addEventListener('click', () => overlay.classList.remove('visible'));
+}
+
+// ===========================
+// Submission flow
+// ===========================
+const confirmOverlay = document.getElementById('confirmOverlay');
+function openConfirm() {
+  const missing = unansweredQuestions();
+  const textEl = document.getElementById('confirmText');
+  const listEl = document.getElementById('unansweredList');
+  if (missing.length) {
+    textEl.innerHTML = `You have answered <strong>${TOTAL - missing.length} of ${TOTAL}</strong> questions. <strong>${missing.length}</strong> ${missing.length === 1 ? 'question is' : 'questions are'} unanswered. Do you still want to submit?`;
+    listEl.textContent = 'Unanswered: ' + missing.join(', ');
+    listEl.classList.remove('hidden');
+    document.getElementById('confirmSubmit').textContent = 'Submit anyway';
+  } else {
+    textEl.innerHTML = `You have answered all <strong>${TOTAL}</strong> questions.`;
+    listEl.classList.add('hidden');
+    document.getElementById('confirmSubmit').textContent = 'Submit test';
+  }
+  confirmOverlay.classList.add('visible');
+}
+function closeConfirm() { confirmOverlay.classList.remove('visible'); }
+
+document.getElementById('submitBtn').addEventListener('click', () => {
+  if (submitted) { if (lastResult) showResults(lastResult); return; }
+  openConfirm();
+});
+document.getElementById('confirmCancel').addEventListener('click', closeConfirm);
+document.getElementById('confirmSubmit').addEventListener('click', () => { closeConfirm(); grade(false); });
+confirmOverlay.addEventListener('click', (e) => { if (e.target === confirmOverlay) closeConfirm(); });
+document.getElementById('overlay').addEventListener('click', (e) => { if (e.target.id === 'overlay') e.currentTarget.classList.remove('visible'); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { closeConfirm(); document.getElementById('overlay').classList.remove('visible'); }
+});
+
+window.addEventListener('beforeunload', (e) => {
+  if (!submitted && Object.keys(answers).length > 0) { e.preventDefault(); e.returnValue = ''; }
+});
+
+renderTimer();
+focusQuestion(1, false);
+updateProgress();
+})();
+</script>
+
+</body>
+</html>
