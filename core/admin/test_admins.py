@@ -12,6 +12,11 @@ from import_export.admin import ImportExportModelAdmin
 from .forms import QuestionAdminForm, QuestionResource, TestResource, question_type_rules_json
 from ..models import Category, Question, ReadingPassage, Test
 from core.services.reading_pdf_import import import_reading_tests_from_pdf
+from core.services.reading_openai_generate import (
+    DEFAULT_SELECTED_TYPES,
+    READING_GENERATE_TYPES,
+    generate_reading_tests_with_openai,
+)
 
 
 class ReadingPdfImportForm(forms.Form):
@@ -57,6 +62,65 @@ class ReadingPdfImportForm(forms.Form):
         if size is not None and size > 40 * 1024 * 1024:
             raise forms.ValidationError('PDF 40 MB dan katta bo‘lmasin.')
         return f
+
+
+class ReadingOpenAIGenerateForm(forms.Form):
+    """Admin: OpenAI orqali faqat Reading test(lar) yaratish."""
+    category = forms.ModelChoiceField(
+        queryset=Category.objects.none(),
+        label='Kategoriya',
+        empty_label='Kategoriyani tanlang',
+        widget=forms.Select(attrs={'class': 'rpi-select'}),
+    )
+    difficulty = forms.ChoiceField(
+        choices=Test.DIFFICULTY_LEVELS,
+        initial='medium',
+        label='Qiyinlik',
+        widget=forms.Select(attrs={'class': 'rpi-select'}),
+    )
+    test_count = forms.IntegerField(
+        min_value=1,
+        max_value=5,
+        initial=1,
+        label='Testlar soni',
+        help_text='1–5 ta. Har biri alohida OpenAI so‘rovi (3 passage ≈ 40 savol).',
+        widget=forms.NumberInput(attrs={'class': 'rpi-select', 'min': 1, 'max': 5}),
+    )
+    question_types = forms.MultipleChoiceField(
+        choices=READING_GENERATE_TYPES,
+        initial=list(DEFAULT_SELECTED_TYPES),
+        label='Savol turlari',
+        help_text='Faqat Reading turlari. Belgilaganlaringizdan Cambridge uslubida taqsimlanadi.',
+        widget=forms.CheckboxSelectMultiple,
+    )
+    topic_hint = forms.CharField(
+        required=False,
+        max_length=200,
+        label='Mavzu (ixtiyoriy)',
+        help_text='Masalan: climate change, urban planning, ancient history.',
+        widget=forms.TextInput(attrs={
+            'placeholder': 'climate / history / technology…',
+            'autocomplete': 'off',
+        }),
+    )
+    title_prefix = forms.CharField(
+        required=False,
+        max_length=80,
+        strip=False,
+        label='Sarlavha prefiksi',
+        help_text='Masalan: «AI — »',
+        widget=forms.TextInput(attrs={'placeholder': 'AI — ', 'autocomplete': 'off'}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['category'].queryset = Category.objects.filter(is_active=True).order_by('order', 'name')
+
+    def clean_question_types(self):
+        types = self.cleaned_data.get('question_types') or []
+        if not types:
+            raise forms.ValidationError('Kamida bitta savol turini tanlang.')
+        return types
 
 
 # Question Inline - StackedInline - savol qo'shish qulayroq
@@ -265,6 +329,11 @@ class TestAdmin(ImportExportModelAdmin):
                 self.admin_site.admin_view(self.import_reading_pdf_view),
                 name='core_test_import_reading_pdf',
             ),
+            path(
+                'generate-reading-openai/',
+                self.admin_site.admin_view(self.generate_reading_openai_view),
+                name='core_test_generate_reading_openai',
+            ),
         ]
         return custom + urls
 
@@ -315,6 +384,60 @@ class TestAdmin(ImportExportModelAdmin):
             'has_view_permission': self.has_view_permission(request),
         }
         return render(request, 'admin/core/test/import_reading_pdf.html', context)
+
+    def generate_reading_openai_view(self, request):
+        """OpenAI: Reading test(lar) yaratish. PDF/Gemini oqimi o‘zgarmaydi."""
+        if not request.user.has_perm('core.add_test'):
+            messages.error(request, 'Test qo‘shish huquqi yo‘q.')
+            return redirect('admin:core_test_changelist')
+
+        form = ReadingOpenAIGenerateForm(request.POST or None)
+        if request.method == 'POST' and form.is_valid():
+            try:
+                prefix = form.cleaned_data.get('title_prefix') or ''
+                title_prefix = '' if not prefix.strip() else prefix.lstrip()
+                created = generate_reading_tests_with_openai(
+                    category=form.cleaned_data['category'],
+                    difficulty=form.cleaned_data['difficulty'],
+                    test_count=form.cleaned_data['test_count'],
+                    question_types=form.cleaned_data['question_types'],
+                    topic_hint=form.cleaned_data.get('topic_hint') or '',
+                    title_prefix=title_prefix,
+                )
+            except ValueError as exc:
+                messages.error(request, str(exc))
+            except Exception as exc:
+                messages.error(request, f'OpenAI generate xatosi: {exc}')
+            else:
+                if not created:
+                    messages.warning(request, 'Hech qanday test yaratilmadi.')
+                else:
+                    parts = [
+                        format_html(
+                            '<a href="{}">{}</a>',
+                            reverse('admin:core_test_change', args=[t.pk]),
+                            t.title,
+                        )
+                        for t in created
+                    ]
+                    messages.success(
+                        request,
+                        mark_safe(
+                            f'{len(created)} ta Reading test OpenAI bilan yaratildi '
+                            f'(faol emas — tekshirib yoqing): '
+                            + ', '.join(str(p) for p in parts)
+                        ),
+                    )
+                    return redirect('admin:core_test_changelist')
+
+        context = {
+            **self.admin_site.each_context(request),
+            'opts': self.model._meta,
+            'title': 'OpenAI dan Reading yaratish',
+            'form': form,
+            'has_view_permission': self.has_view_permission(request),
+        }
+        return render(request, 'admin/core/test/generate_reading_openai.html', context)
 
     @admin.action(description="Testni nusxalash (passage + savollar bilan)")
     def duplicate_tests(self, request, queryset):

@@ -4,12 +4,17 @@
 {% block content %}
 <div class="module" style="margin-bottom: 16px; padding: 14px 18px; background: #264b56; border-radius: 10px; display:flex; gap:16px; align-items:center; justify-content:space-between; flex-wrap:wrap;">
     <div style="color:#fff; font-size:13px; line-height:1.45;">
-        <strong style="font-size:14px;">PDF dan Reading test yaratish</strong><br>
-        Bu forma qo‘lda qo‘shish uchun. PDF yuklash boshqa sahifada.
+        <strong style="font-size:14px;">Reading: AI yoki PDF</strong><br>
+        Bu forma qo‘lda qo‘shish uchun. OpenAI generate yoki PDF import alohida sahifada.
     </div>
-    <a href="{% url 'admin:core_test_import_reading_pdf' %}" style="background:#fff; color:#264b56; font-weight:700; text-decoration:none; padding:10px 16px; border-radius:8px;">
-        PDF yuklash →
-    </a>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <a href="{% url 'admin:core_test_generate_reading_openai' %}" style="background:#e8f5e9; color:#1b5e20; font-weight:700; text-decoration:none; padding:10px 16px; border-radius:8px;">
+            OpenAI →
+        </a>
+        <a href="{% url 'admin:core_test_import_reading_pdf' %}" style="background:#fff; color:#264b56; font-weight:700; text-decoration:none; padding:10px 16px; border-radius:8px;">
+            PDF →
+        </a>
+    </div>
 </div>
 <div class="module" style="margin-bottom: 20px; padding: 14px 18px; background: #e8f4fc; border: 1px solid #79aec8; border-radius: 8px;">
     <strong style="color: #264b56;">📌 Administrator uchun qadamlar</strong>

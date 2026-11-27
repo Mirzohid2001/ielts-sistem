@@ -231,9 +231,11 @@ OTP_LENGTH = 10
 OTP_SINGLE_USE = False
 OTP_LOGIN_REQUIRES_EXPIRY = False
 
-# AI Writing Feedback
+# AI Writing Feedback (Gemini yoki OpenAI — feedback uchun)
 AI_WRITING_FEEDBACK_PROVIDER = os.environ.get('AI_WRITING_FEEDBACK_PROVIDER', 'local')
 AI_WRITING_FEEDBACK_MODEL = os.environ.get('AI_WRITING_FEEDBACK_MODEL', 'gemini-2.5-flash')
+# Reading test yaratish (admin OpenAI): OPENAI_API_KEY (+ ixtiyoriy OPENAI_MODEL / OPENAI_READING_MODEL)
+# PDF Reading import va practice — Gemini (GEMINI_API_KEY) avvalgidek.
 
 try:
     from .settings_dev import *

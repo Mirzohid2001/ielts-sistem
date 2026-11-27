@@ -1,0 +1,295 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+
+{% block extrastyle %}
+{{ block.super }}
+<style>
+  .rpi-wrap { max-width: 760px; margin: 0 auto 40px; }
+  .rpi-hero {
+    margin: 0 0 24px;
+    padding: 0 0 18px;
+    border-bottom: 1px solid var(--hairline-color, #e0e0e0);
+  }
+  .rpi-hero h1 {
+    margin: 0 0 6px;
+    font-size: 1.55rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .rpi-hero p {
+    margin: 0;
+    color: var(--body-quiet-color, #666);
+    font-size: 14px;
+    line-height: 1.5;
+    max-width: 56ch;
+  }
+  .rpi-badge {
+    display: inline-block;
+    margin-bottom: 8px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #e8f5e9;
+    color: #1b5e20;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+  .rpi-steps {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin: 0 0 22px;
+  }
+  .rpi-step {
+    background: var(--body-bg, #fff);
+    border: 1px solid var(--hairline-color, #ddd);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .rpi-step span {
+    display: inline-block;
+    width: 22px;
+    height: 22px;
+    line-height: 22px;
+    text-align: center;
+    border-radius: 50%;
+    background: #2e7d32;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  .rpi-step strong { display: block; font-size: 13px; margin-bottom: 2px; }
+  .rpi-step small {
+    color: var(--body-quiet-color, #777);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .rpi-card {
+    background: var(--body-bg, #fff);
+    border: 1px solid var(--hairline-color, #ddd);
+    border-radius: 12px;
+    padding: 22px 24px 8px;
+    margin-bottom: 18px;
+    box-shadow: 0 1px 2px rgba(0,0,0,.04);
+  }
+  .rpi-card h2 {
+    margin: 0 0 16px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #1b5e20;
+  }
+  .rpi-row { margin-bottom: 18px; }
+  .rpi-row label {
+    display: block;
+    font-weight: 600;
+    font-size: 13px;
+    margin-bottom: 6px;
+  }
+  .rpi-row label .req { color: #ba2121; margin-left: 2px; }
+  .rpi-row .help {
+    margin-top: 6px;
+    color: var(--body-quiet-color, #888);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .rpi-row .errorlist {
+    margin: 0 0 8px;
+    padding: 0;
+    list-style: none;
+    color: #ba2121;
+    font-size: 13px;
+  }
+  .rpi-row select,
+  .rpi-row input[type="text"],
+  .rpi-row input[type="number"] {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    min-height: 38px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border-color, #ccc);
+    font-size: 14px;
+  }
+  .rpi-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px 20px;
+  }
+  .rpi-grid .rpi-full { grid-column: 1 / -1; }
+  .rpi-types {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 14px;
+    max-height: 280px;
+    overflow: auto;
+    padding: 10px 12px;
+    border: 1px solid var(--border-color, #ddd);
+    border-radius: 10px;
+    background: #fafcfa;
+  }
+  .rpi-types li {
+    list-style: none;
+    margin: 0;
+    padding: 4px 0;
+    font-size: 13px;
+  }
+  .rpi-types ul { margin: 0; padding: 0; display: contents; }
+  .rpi-types label {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-weight: 500;
+    cursor: pointer;
+    line-height: 1.35;
+  }
+  .rpi-types input { margin-top: 3px; }
+  .rpi-note {
+    font-size: 13px;
+    color: #555;
+    line-height: 1.5;
+    margin: 0 0 18px;
+    padding: 12px 14px;
+    background: #f1f8f2;
+    border-radius: 10px;
+    border: 1px solid #c8e6c9;
+  }
+  .rpi-actions {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .rpi-wait {
+    display: none;
+    margin-top: 14px;
+    padding: 12px 14px;
+    background: #fff8e1;
+    border: 1px solid #ffe082;
+    border-radius: 10px;
+    font-size: 13px;
+    color: #6d4c00;
+  }
+  .rpi-wait.is-on { display: block; }
+  @media (max-width: 640px) {
+    .rpi-steps, .rpi-grid, .rpi-types { grid-template-columns: 1fr; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="rpi-wrap">
+  <div class="rpi-hero">
+    <div class="rpi-badge">OpenAI · Reading only</div>
+    <h1>OpenAI dan Reading yaratish</h1>
+    <p>
+      Savol turlarini, qiyinlikni va nechta test kerakligini tanlang —
+      OpenAI Academic Reading (3 passage, Part 1–3) yasaydi. PDF import va boshqa AI Gemini da qoladi.
+    </p>
+  </div>
+
+  <div class="rpi-steps">
+    <div class="rpi-step">
+      <span>1</span>
+      <strong>Tanlash</strong>
+      <small>Turlar, qiyinlik, soni</small>
+    </div>
+    <div class="rpi-step">
+      <span>2</span>
+      <strong>OpenAI</strong>
+      <small>Har test alohida so‘rov</small>
+    </div>
+    <div class="rpi-step">
+      <span>3</span>
+      <strong>Tekshirish</strong>
+      <small>Inactive — keyin yoqing</small>
+    </div>
+  </div>
+
+  {% if form.errors %}
+  <p class="errornote">Formani to‘g‘rilang — xato maydonlar qizil.</p>
+  {% endif %}
+
+  <form method="post" novalidate id="rog-form">
+    {% csrf_token %}
+
+    <div class="rpi-card">
+      <h2>Asosiy</h2>
+      <div class="rpi-grid">
+        <div class="rpi-row rpi-full{% if form.category.errors %} errors{% endif %}">
+          {{ form.category.errors }}
+          <label for="{{ form.category.id_for_label }}">Kategoriya <span class="req">*</span></label>
+          {{ form.category }}
+        </div>
+        <div class="rpi-row{% if form.difficulty.errors %} errors{% endif %}">
+          {{ form.difficulty.errors }}
+          <label for="{{ form.difficulty.id_for_label }}">Qiyinlik</label>
+          {{ form.difficulty }}
+        </div>
+        <div class="rpi-row{% if form.test_count.errors %} errors{% endif %}">
+          {{ form.test_count.errors }}
+          <label for="{{ form.test_count.id_for_label }}">Testlar soni</label>
+          {{ form.test_count }}
+          <div class="help">{{ form.test_count.help_text }}</div>
+        </div>
+        <div class="rpi-row rpi-full{% if form.topic_hint.errors %} errors{% endif %}">
+          {{ form.topic_hint.errors }}
+          <label for="{{ form.topic_hint.id_for_label }}">Mavzu (ixtiyoriy)</label>
+          {{ form.topic_hint }}
+          <div class="help">{{ form.topic_hint.help_text }}</div>
+        </div>
+        <div class="rpi-row rpi-full{% if form.title_prefix.errors %} errors{% endif %}">
+          {{ form.title_prefix.errors }}
+          <label for="{{ form.title_prefix.id_for_label }}">Sarlavha prefiksi</label>
+          {{ form.title_prefix }}
+          <div class="help">{{ form.title_prefix.help_text }}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="rpi-card">
+      <h2>Savol turlari</h2>
+      <div class="rpi-row{% if form.question_types.errors %} errors{% endif %}">
+        {{ form.question_types.errors }}
+        <div class="rpi-types">
+          {{ form.question_types }}
+        </div>
+        <div class="help">{{ form.question_types.help_text }}</div>
+      </div>
+    </div>
+
+    <p class="rpi-note">
+      <strong>OPENAI_API_KEY</strong> .env da bo‘lishi shart.
+      Model: <code>OPENAI_READING_MODEL</code> yoki <code>OPENAI_MODEL</code> (default <code>gpt-4o-mini</code>).
+      Yaratilgan testlar faol emas — passage/javoblarni tekshirib yoqing.
+    </p>
+
+    <div class="rpi-actions">
+      <input type="submit" value="OpenAI bilan yaratish" class="default" id="rog-submit">
+      <a href="{% url 'admin:core_test_changelist' %}" class="button cancel-link">Bekor qilish</a>
+      <a href="{% url 'admin:core_test_import_reading_pdf' %}" class="button">PDF import (Gemini)</a>
+    </div>
+    <div class="rpi-wait" id="rog-wait">
+      OpenAI ishlayapti — har bir to‘liq Reading 1–3 daqiqa olishi mumkin. Sahifani yopmang.
+    </div>
+  </form>
+</div>
+
+<script>
+(function () {
+  var form = document.getElementById('rog-form');
+  var wait = document.getElementById('rog-wait');
+  var submit = document.getElementById('rog-submit');
+  if (!form) return;
+  form.addEventListener('submit', function () {
+    if (wait) wait.classList.add('is-on');
+    if (submit) {
+      submit.disabled = true;
+      submit.value = 'Yaratilmoqda…';
+    }
+  });
+})();
+</script>
+{% endblock %}
