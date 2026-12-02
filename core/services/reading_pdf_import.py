@@ -10,7 +10,10 @@ from core.models import Category, Question, ReadingPassage, Test
 from core.services import ai_practice as ap
 
 VALID_QUESTION_TYPES = {t[0] for t in Question.QUESTION_TYPES}
+# Reading UI/import: Listening-only notes_completion ni odatda ishlatmaymiz (lekin normalize qabul qiladi)
 READING_TYPES = VALID_QUESTION_TYPES - {'essay', 'notes_completion'}
+# Normalize default: Writing essay dan boshqa hammasi (Listening notes_completion ham)
+NORMALIZE_TYPES = VALID_QUESTION_TYPES - {'essay'}
 
 SPLIT_RE = re.compile(
     r'^(?:\s*)(?:academic\s+)?(?:ielts\s+)?(?:reading\s+)?test\s+(\d+)\b'
@@ -70,7 +73,10 @@ Rules (strict):
 - MCQ: letter correct_answer (a/b/c/d…).
 - Notes / summary / sentence / table completion: put the notes/summary text in question_text with ___ for each blank; correct_answers in blank order. Prefer ONE question row per blank (order = blank number) OR one multi-blank row with correct_answers.
 - matching_headings: items = paragraphs/sections to label; headings = list of headings (i, ii, iii…); matching_correct map item id → heading id.
-- matching_features / classification / list_selection: items + headings (or options) + matching_correct.
+- matching_features / classification / matching_info / matching_sentences: items + headings (or options) + matching_correct.
+- list_selection (Choose TWO/THREE letters): options A–H + correct_answers as letter list e.g. ["a","c"] — NOT matching_correct.
+- summary_box: question_text with [36]/[37] slots + options A–H + matching_correct map slot label → letter (keys remapped to 1..n on import).
+- MCQ Choose TWO/THREE: set correct_answers to the letters (or correct_answer "a,c"); max_choices is inferred.
 - Paragraph letters A–G: keep them at the start of each paragraph in passage text.
 
 PDF TEXT:
@@ -120,7 +126,7 @@ def _split_into_segments(full_text: str) -> list[str]:
     return segments or [full_text]
 
 
-def _normalize_question_type(raw: str) -> str:
+def _normalize_question_type(raw: str, *, allowed: set[str] | None = None) -> str:
     t = (raw or '').strip().lower().replace(' ', '_').replace('-', '_')
     aliases = {
         'tfng': 'true_false_not_given',
@@ -132,6 +138,8 @@ def _normalize_question_type(raw: str) -> str:
         'multiplechoice': 'mcq',
         'gap_fill': 'fill_blank',
         'gapfill': 'fill_blank',
+        'form_completion': 'notes_completion',
+        'form_fill': 'notes_completion',
         'completion': 'summary_completion',
         'matching_heading': 'matching_headings',
         'heading_matching': 'matching_headings',
@@ -141,7 +149,8 @@ def _normalize_question_type(raw: str) -> str:
         'matching_sentence_endings': 'matching_sentences',
     }
     t = aliases.get(t, t)
-    if t not in READING_TYPES:
+    allowed_set = allowed if allowed is not None else NORMALIZE_TYPES
+    if t not in allowed_set:
         return 'short_answer'
     return t
 
@@ -207,17 +216,43 @@ def _letter_for_index(i: int) -> str:
     return chr(ord('a') + i) if 0 <= i < 26 else str(i)
 
 
-def _build_question_fields(raw: dict, *, fallback_order: int) -> dict[str, Any]:
-    q_type = _normalize_question_type(str(raw.get('question_type') or 'short_answer'))
+def _infer_part_from_order(order: int, *, max_part: int = 3) -> int:
+    """Reading 1–13/14–26/27–40; Listening 1–10/11–20/21–30/31–40."""
+    if max_part >= 4:
+        if order <= 10:
+            return 1
+        if order <= 20:
+            return 2
+        if order <= 30:
+            return 3
+        return 4
+    if order <= 13:
+        return 1
+    if order <= 26:
+        return 2
+    return 3
+
+
+def _build_question_fields(
+    raw: dict,
+    *,
+    fallback_order: int,
+    max_part: int = 3,
+    allowed_types: set[str] | None = None,
+) -> dict[str, Any]:
+    q_type = _normalize_question_type(
+        str(raw.get('question_type') or 'short_answer'),
+        allowed=allowed_types,
+    )
     try:
         order = int(raw.get('order') or fallback_order)
     except (TypeError, ValueError):
         order = fallback_order
     try:
-        part = int(raw.get('part') or (1 if order <= 13 else 2 if order <= 26 else 3))
+        part = int(raw.get('part') or _infer_part_from_order(order, max_part=max_part))
     except (TypeError, ValueError):
         part = 1
-    part = max(1, min(3, part))
+    part = max(1, min(max_part, part))
 
     question_text = str(raw.get('question_text') or '').strip()
     instruction = str(raw.get('instruction') or '').strip()
@@ -284,13 +319,14 @@ def _build_question_fields(raw: dict, *, fallback_order: int) -> dict[str, Any]:
     answers = raw.get('correct_answers')
     if isinstance(answers, list) and answers:
         correct_answer_json = [str(a).strip() for a in answers if str(a).strip()]
-        options_json['blanks_count'] = len(correct_answer_json)
+        if q_type != 'list_selection':
+            options_json['blanks_count'] = len(correct_answer_json)
         if not correct_answer and len(correct_answer_json) == 1:
             correct_answer = correct_answer_json[0][:10]
 
     # Notes/summary: ___ → [1] [2] — take.html inline fill bilan mos
     if q_type in (
-        'fill_blank', 'summary_completion', 'sentence_completion',
+        'fill_blank', 'summary_completion', 'notes_completion', 'sentence_completion',
         'table_completion', 'short_answer',
     ) and question_text and '___' in question_text and '[' not in question_text:
         blank_i = 0
@@ -309,7 +345,7 @@ def _build_question_fields(raw: dict, *, fallback_order: int) -> dict[str, Any]:
     items = raw.get('items')
     headings = raw.get('headings')
     matching_correct = raw.get('matching_correct')
-    if q_type.startswith('matching') or q_type in ('classification', 'list_selection'):
+    if q_type.startswith('matching') or q_type == 'classification':
         # Admin/take formati: items num+label, headings/options letter+text, correct = dict
         if isinstance(items, list):
             norm_items = []
@@ -352,6 +388,123 @@ def _build_question_fields(raw: dict, *, fallback_order: int) -> dict[str, Any]:
                         corr_map[ik] = av
         if corr_map:
             correct_answer_json = corr_map
+
+    # list_selection: harflar ro'yxati — matching dict bo'lmasin
+    if q_type == 'list_selection':
+        letters: list[str] = []
+        if isinstance(correct_answer_json, list) and correct_answer_json:
+            letters = [
+                str(x).strip().lower()[:1]
+                for x in correct_answer_json
+                if str(x).strip() and str(x).strip().lower()[:1].isalpha()
+            ]
+        if not letters and isinstance(matching_correct, dict) and matching_correct:
+            # AI ba'zan matching_correct → letter values qaytaradi
+            letters = [
+                str(v).strip().lower()[:1]
+                for v in matching_correct.values()
+                if str(v).strip() and str(v).strip().lower()[:1].isalpha()
+            ]
+        if not letters and correct_answer:
+            parts = re.split(r'[\s,;/]+', correct_answer.lower())
+            letters = [p[:1] for p in parts if p and p[:1].isalpha()]
+        # dedupe, tartibni saqlab
+        seen = set()
+        uniq = []
+        for lt in letters:
+            if lt not in seen:
+                seen.add(lt)
+                uniq.append(lt)
+        letters = uniq
+        if letters:
+            correct_answer_json = letters
+            correct_answer = ','.join(letters)[:10]
+            max_choices = max(1, len(letters))
+        options_json.pop('blanks_count', None)
+        options_json.pop('items', None)
+        if isinstance(headings, list) and not options_json.get('options'):
+            options_json['options'] = [
+                {
+                    'letter': str(h.get('letter') or h.get('id') or _letter_for_index(i)).strip().lower()[:1]
+                    if isinstance(h, dict) else _letter_for_index(i),
+                    'text': str(h.get('text') if isinstance(h, dict) else h).strip(),
+                }
+                for i, h in enumerate(headings)
+            ]
+
+    # summary_box: take UI slotlari 1..n — matching_correct kalitlarini bracket tartibida remap
+    if q_type == 'summary_box':
+        corr_map = {}
+        if isinstance(matching_correct, dict):
+            for k, v in matching_correct.items():
+                if str(k).strip() and str(v).strip():
+                    corr_map[str(k).strip()] = str(v).strip().lower()
+        elif isinstance(matching_correct, list):
+            for i, entry in enumerate(matching_correct, start=1):
+                if isinstance(entry, dict):
+                    ik = str(entry.get('item') or entry.get('num') or i).strip()
+                    av = str(entry.get('answer') or entry.get('value') or '').strip().lower()
+                    if ik and av:
+                        corr_map[ik] = av
+                elif str(entry).strip():
+                    corr_map[str(i)] = str(entry).strip().lower()
+        if corr_map:
+            labels = [m.group(1).strip() for m in re.finditer(r'\[([^\]]+)\]', question_text or '')]
+            if labels:
+                remapped: dict[str, str] = {}
+                for i, label in enumerate(labels, start=1):
+                    val = corr_map.get(label) or corr_map.get(str(i)) or corr_map.get(label.lower())
+                    if val is None and label.isdigit():
+                        val = corr_map.get(str(int(label)))
+                    if val:
+                        remapped[str(i)] = str(val).strip().lower()
+                correct_answer_json = remapped if remapped else {
+                    str(i): str(v).strip().lower()
+                    for i, (k, v) in enumerate(corr_map.items(), start=1)
+                    if str(v).strip()
+                }
+            else:
+                correct_answer_json = {
+                    str(i): str(v).strip().lower()
+                    for i, (k, v) in enumerate(corr_map.items(), start=1)
+                    if str(v).strip()
+                }
+        if isinstance(headings, list) and not options_json.get('options'):
+            options_json['options'] = [
+                {
+                    'letter': str(h.get('letter') or h.get('id') or _letter_for_index(i)).strip().lower()
+                    if isinstance(h, dict) else _letter_for_index(i),
+                    'text': str(h.get('text') if isinstance(h, dict) else h).strip(),
+                }
+                for i, h in enumerate(headings)
+            ]
+
+    # MCQ Choose TWO/THREE: max_choices ni correct_answers / instruction dan chiqarish
+    if q_type == 'mcq':
+        letter_list: list[str] = []
+        if isinstance(answers, list) and answers:
+            letter_list = [
+                str(a).strip().lower()[:1]
+                for a in answers
+                if str(a).strip() and str(a).strip().lower()[:1].isalpha()
+            ]
+        if len(letter_list) < 2 and correct_answer:
+            parts = re.split(r'[\s,;/]+', correct_answer.lower())
+            maybe = [p[:1] for p in parts if p and p[:1].isalpha() and len(p) <= 2]
+            if len(maybe) >= 2:
+                letter_list = maybe
+        instr = f'{instruction} {question_text}'.lower()
+        choose_n = 1
+        m_choose = re.search(r'choose\s+(two|three|2|3)\b', instr)
+        if m_choose:
+            tok = m_choose.group(1)
+            choose_n = 3 if tok in ('three', '3') else 2
+        if len(letter_list) >= 2:
+            max_choices = len(letter_list)
+            correct_answer_json = letter_list
+            correct_answer = ','.join(letter_list)[:10]
+        elif choose_n >= 2:
+            max_choices = choose_n
 
     return {
         'order': order,
@@ -397,7 +550,12 @@ def _usable_passages(raw: dict) -> list[dict]:
     return usable
 
 
-def _usable_questions(raw: dict) -> list[dict]:
+def _usable_questions(
+    raw: dict,
+    *,
+    max_part: int = 3,
+    allowed_types: set[str] | None = None,
+) -> list[dict]:
     questions = raw.get('questions') if isinstance(raw.get('questions'), list) else []
     out = []
     for qi, q in enumerate(questions, start=1):
@@ -413,7 +571,14 @@ def _usable_questions(raw: dict) -> list[dict]:
         )
         if not has_payload:
             continue
-        out.append(_build_question_fields(q, fallback_order=qi))
+        out.append(
+            _build_question_fields(
+                q,
+                fallback_order=qi,
+                max_part=max_part,
+                allowed_types=allowed_types,
+            )
+        )
     # group_title / instruction yo‘q bo‘lsa — bir xil tip + part + ketma-ket order blokida meros
     i = 0
     while i < len(out):

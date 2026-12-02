@@ -96,9 +96,9 @@ def _sample_openai_payload(**overrides):
 
 
 class ReadingOpenAIGenerateUnitTests(TestCase):
-    def test_reading_types_exclude_essay_and_notes(self):
+    def test_reading_types_exclude_essay_only(self):
         self.assertNotIn('essay', READING_GENERATE_TYPE_CODES)
-        self.assertNotIn('notes_completion', READING_GENERATE_TYPE_CODES)
+        self.assertIn('notes_completion', READING_GENERATE_TYPE_CODES)
         self.assertIn('true_false_not_given', READING_GENERATE_TYPE_CODES)
         self.assertTrue(set(DEFAULT_SELECTED_TYPES) <= READING_GENERATE_TYPE_CODES)
 
@@ -172,15 +172,16 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
     def test_generate_filters_invalid_types_keeps_valid(self):
         with patch('core.services.reading_openai_generate._call_openai_json') as mock_call:
             mock_call.return_value = _sample_openai_payload()
-            generate_one_reading_test_dict(question_types=['essay', 'mcq', 'notes_completion'])
+            generate_one_reading_test_dict(question_types=['essay', 'mcq', 'notes_completion', 'bogus'])
             user_prompt = mock_call.call_args.kwargs['user']
             allowed = next(
                 line for line in user_prompt.splitlines()
                 if line.startswith('Allowed question_type')
             )
             self.assertIn('mcq', allowed)
+            self.assertIn('notes_completion', allowed)
             self.assertNotIn('essay', allowed)
-            self.assertNotIn('notes_completion', allowed)
+            self.assertNotIn('bogus', allowed)
 
     def test_normalize_falls_back_invalid_difficulty(self):
         raw = _normalize_raw_test(

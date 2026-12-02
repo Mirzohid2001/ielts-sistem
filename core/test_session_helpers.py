@@ -182,7 +182,9 @@ def merge_answers_json(existing, posted_updates, active_question_pks, exam_varia
     Faqat joriy sessiyadagi savollar yangilanadi (boshqa variant javoblari saqlanadi).
     """
     merged = dict(existing or {})
-    merged.pop('_meta', None)
+    old_meta = merged.pop('_meta', None) or {}
+    if not isinstance(old_meta, dict):
+        old_meta = {}
     active = {str(pk) for pk in active_question_pks}
     for key in active:
         if key in posted_updates:

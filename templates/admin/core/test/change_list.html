@@ -8,6 +8,11 @@
     </a>
   </li>
   <li>
+    <a href="{% url 'admin:core_test_generate_listening_openai' %}" class="addlink" style="background:#1565c0;">
+      OpenAI Listening
+    </a>
+  </li>
+  <li>
     <a href="{% url 'admin:core_test_import_reading_pdf' %}" class="addlink" style="background:#264b56;">
       PDF yuklash
     </a>
@@ -20,14 +25,18 @@
   <div style="display:flex; gap:16px; align-items:center; justify-content:space-between; flex-wrap:wrap;">
     <div style="color:#3d5560; font-size:13px; line-height:1.5; max-width:56ch;">
       <strong style="color:#264b56; display:block; margin-bottom:4px;">Reading ni qanday qo‘shasiz?</strong>
-      <strong>OpenAI Reading</strong> — savol turi / qiyinlik / soni tanlab AI yaratadi.<br>
-      <strong>PDF yuklash</strong> — Gemini bilan PDF dan import.<br>
+      <strong>OpenAI Reading / Listening</strong> — AI test (Listening da TTS audio ham).<br>
+      <strong>PDF yuklash</strong> — Gemini bilan Reading PDF import.<br>
       <strong>Test qo‘shish</strong> — qo‘lda Passage + Savol.
     </div>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
       <a href="{% url 'admin:core_test_generate_reading_openai' %}"
          style="background:#2e7d32; color:#fff; border-radius:8px; padding:10px 16px; text-decoration:none; font-weight:700; white-space:nowrap;">
-        OpenAI →
+        Reading →
+      </a>
+      <a href="{% url 'admin:core_test_generate_listening_openai' %}"
+         style="background:#1565c0; color:#fff; border-radius:8px; padding:10px 16px; text-decoration:none; font-weight:700; white-space:nowrap;">
+        Listening →
       </a>
       <a href="{% url 'admin:core_test_import_reading_pdf' %}"
          style="background:#417690; color:#fff; border-radius:8px; padding:10px 16px; text-decoration:none; font-weight:700; white-space:nowrap;">

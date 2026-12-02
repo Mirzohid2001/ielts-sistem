@@ -15,11 +15,11 @@ _JSON_FENCE_RE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 
-# Listening/Writing uchun emas — faqat Academic Reading
+# Writing essay dan tashqari — Reading (notes_completion ham DB/AI da uchraydi)
 READING_GENERATE_TYPES: list[tuple[str, str]] = [
     (code, label)
     for code, label in Question.QUESTION_TYPES
-    if code not in ('essay', 'notes_completion')
+    if code not in ('essay',)
 ]
 READING_GENERATE_TYPE_CODES = {c for c, _ in READING_GENERATE_TYPES}
 
@@ -203,9 +203,9 @@ def _normalize_raw_test(data: dict, *, difficulty: str) -> dict:
     for q in raw_questions:
         if not isinstance(q, dict):
             continue
-        # Listening/Writing aralashmasin
+        # Writing essay Reading AI dan chiqariladi
         qt = str(q.get('question_type') or '').strip().lower().replace(' ', '_').replace('-', '_')
-        if qt in ('essay', 'notes_completion'):
+        if qt == 'essay':
             continue
         questions.append(q)
     if not passages:

@@ -17,6 +17,11 @@ from core.services.reading_openai_generate import (
     READING_GENERATE_TYPES,
     generate_reading_tests_with_openai,
 )
+from core.services.listening_openai_generate import (
+    DEFAULT_LISTENING_TYPES,
+    LISTENING_GENERATE_TYPES,
+    generate_listening_tests_with_openai,
+)
 
 
 class ReadingPdfImportForm(forms.Form):
@@ -110,6 +115,71 @@ class ReadingOpenAIGenerateForm(forms.Form):
         label='Sarlavha prefiksi',
         help_text='Masalan: «AI — »',
         widget=forms.TextInput(attrs={'placeholder': 'AI — ', 'autocomplete': 'off'}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['category'].queryset = Category.objects.filter(is_active=True).order_by('order', 'name')
+
+    def clean_question_types(self):
+        types = self.cleaned_data.get('question_types') or []
+        if not types:
+            raise forms.ValidationError('Kamida bitta savol turini tanlang.')
+        return types
+
+
+class ListeningOpenAIGenerateForm(forms.Form):
+    """Admin: OpenAI Listening — script + savollar + TTS audio."""
+    category = forms.ModelChoiceField(
+        queryset=Category.objects.none(),
+        label='Kategoriya',
+        empty_label='Kategoriyani tanlang',
+        widget=forms.Select(attrs={'class': 'rpi-select'}),
+    )
+    difficulty = forms.ChoiceField(
+        choices=Test.DIFFICULTY_LEVELS,
+        initial='medium',
+        label='Qiyinlik',
+        widget=forms.Select(attrs={'class': 'rpi-select'}),
+    )
+    test_count = forms.IntegerField(
+        min_value=1,
+        max_value=3,
+        initial=1,
+        label='Testlar soni',
+        help_text='1–3 ta. Har biri: GPT script/savol + TTS audio (sekinroq, qimmatroq).',
+        widget=forms.NumberInput(attrs={'class': 'rpi-select', 'min': 1, 'max': 3}),
+    )
+    question_types = forms.MultipleChoiceField(
+        choices=LISTENING_GENERATE_TYPES,
+        initial=list(DEFAULT_LISTENING_TYPES),
+        label='Savol turlari',
+        help_text='Listening turlari. Notes/form, MCQ, matching va hokazo.',
+        widget=forms.CheckboxSelectMultiple,
+    )
+    topic_hint = forms.CharField(
+        required=False,
+        max_length=200,
+        label='Mavzu (ixtiyoriy)',
+        help_text='Masalan: hotel booking, campus tour, climate lecture.',
+        widget=forms.TextInput(attrs={
+            'placeholder': 'hotel / campus / lecture…',
+            'autocomplete': 'off',
+        }),
+    )
+    title_prefix = forms.CharField(
+        required=False,
+        max_length=80,
+        strip=False,
+        label='Sarlavha prefiksi',
+        help_text='Masalan: «AI-L — »',
+        widget=forms.TextInput(attrs={'placeholder': 'AI-L — ', 'autocomplete': 'off'}),
+    )
+    with_audio = forms.BooleanField(
+        required=False,
+        initial=True,
+        label='TTS audio yaratish',
+        help_text='O‘chirilsa faqat script+savollar (audio yo‘q). Sinov uchun tezroq.',
     )
 
     def __init__(self, *args, **kwargs):
@@ -334,6 +404,11 @@ class TestAdmin(ImportExportModelAdmin):
                 self.admin_site.admin_view(self.generate_reading_openai_view),
                 name='core_test_generate_reading_openai',
             ),
+            path(
+                'generate-listening-openai/',
+                self.admin_site.admin_view(self.generate_listening_openai_view),
+                name='core_test_generate_listening_openai',
+            ),
         ]
         return custom + urls
 
@@ -438,6 +513,61 @@ class TestAdmin(ImportExportModelAdmin):
             'has_view_permission': self.has_view_permission(request),
         }
         return render(request, 'admin/core/test/generate_reading_openai.html', context)
+
+    def generate_listening_openai_view(self, request):
+        """OpenAI: Listening script + savollar + TTS audio."""
+        if not request.user.has_perm('core.add_test'):
+            messages.error(request, 'Test qo‘shish huquqi yo‘q.')
+            return redirect('admin:core_test_changelist')
+
+        form = ListeningOpenAIGenerateForm(request.POST or None)
+        if request.method == 'POST' and form.is_valid():
+            try:
+                prefix = form.cleaned_data.get('title_prefix') or ''
+                title_prefix = '' if not prefix.strip() else prefix.lstrip()
+                created = generate_listening_tests_with_openai(
+                    category=form.cleaned_data['category'],
+                    difficulty=form.cleaned_data['difficulty'],
+                    test_count=form.cleaned_data['test_count'],
+                    question_types=form.cleaned_data['question_types'],
+                    topic_hint=form.cleaned_data.get('topic_hint') or '',
+                    title_prefix=title_prefix,
+                    with_audio=bool(form.cleaned_data.get('with_audio')),
+                )
+            except ValueError as exc:
+                messages.error(request, str(exc))
+            except Exception as exc:
+                messages.error(request, f'OpenAI Listening xatosi: {exc}')
+            else:
+                if not created:
+                    messages.warning(request, 'Hech qanday Listening test yaratilmadi.')
+                else:
+                    parts = [
+                        format_html(
+                            '<a href="{}">{}</a>',
+                            reverse('admin:core_test_change', args=[t.pk]),
+                            t.title,
+                        )
+                        for t in created
+                    ]
+                    messages.success(
+                        request,
+                        mark_safe(
+                            f'{len(created)} ta Listening test OpenAI bilan yaratildi '
+                            f'(faol emas — audio/javoblarni tekshirib yoqing): '
+                            + ', '.join(str(p) for p in parts)
+                        ),
+                    )
+                    return redirect('admin:core_test_changelist')
+
+        context = {
+            **self.admin_site.each_context(request),
+            'opts': self.model._meta,
+            'title': 'OpenAI dan Listening yaratish',
+            'form': form,
+            'has_view_permission': self.has_view_permission(request),
+        }
+        return render(request, 'admin/core/test/generate_listening_openai.html', context)
 
     @admin.action(description="Testni nusxalash (passage + savollar bilan)")
     def duplicate_tests(self, request, queryset):
