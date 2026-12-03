@@ -36,15 +36,15 @@ LISTENING_GENERATE_TYPES: list[tuple[str, str]] = [
 ]
 LISTENING_GENERATE_TYPE_CODES = {c for c, _ in LISTENING_GENERATE_TYPES}
 
+# Cambridge CD Listening ga yaqin default taqsimot
 DEFAULT_LISTENING_TYPES = (
     'notes_completion',
-    'fill_blank',
     'mcq',
-    'short_answer',
     'matching_features',
-    'table_completion',
+    'summary_completion',
     'sentence_completion',
-    'matching_sentences',
+    'table_completion',
+    'short_answer',
 )
 
 
@@ -261,9 +261,11 @@ def _build_listening_prompt(
         'academic discussion (Part 3), university lecture (Part 4)'
     )
     system = (
-        'You are an expert IELTS Academic Listening test writer for computer-delivered exams. '
-        'Return ONLY valid JSON. Write natural spoken British/neutral English scripts with '
-        'clear multi-speaker dialogue where appropriate.'
+        'You are a senior Cambridge IELTS Academic Listening item writer for computer-delivered exams '
+        '(Tonacademy / Engnovate CD style). Return ONLY valid JSON. '
+        'Scripts must sound like real IELTS audio: natural spoken English, clear answers, no stage directions. '
+        'Question paper layout must match real CD Listening: shared instruction boxes, form notes with [blanks], '
+        'MCQ with full A–C option texts, matching with items + box options.'
     )
     user = f"""Create ONE complete IELTS Academic Listening practice test (test {index} of {total}).
 
@@ -271,33 +273,18 @@ Difficulty: {difficulty}
 Allowed question_type values ONLY: {types_csv}
 Topic focus: {topic_line}
 
-Return JSON:
+Return JSON with this shape (examples show REQUIRED fields):
 {{
-  "title": "short Listening test title",
+  "title": "Hotel Booking and Guest Services",
   "difficulty": "{difficulty}",
   "parts": [
     {{
       "part": 1,
-      "title": "Section 1 — booking enquiry",
+      "title": "Section 1 — hotel booking",
       "segments": [
-        {{
-          "voice": "alloy",
-          "role": "narrator",
-          "text": "You will hear a conversation between a customer and a receptionist.",
-          "pause_after": 1.0
-        }},
-        {{
-          "voice": "nova",
-          "role": "woman",
-          "text": "Good morning, I'd like to book a room for next weekend.",
-          "pause_after": 0.35
-        }},
-        {{
-          "voice": "onyx",
-          "role": "man",
-          "text": "Certainly. Could I take your name?",
-          "pause_after": 0.35
-        }}
+        {{"voice": "alloy", "role": "narrator", "text": "You will hear a conversation between a guest and a hotel receptionist.", "pause_after": 1.2}},
+        {{"voice": "nova", "role": "woman", "text": "Good morning. I'd like to book a double room for two nights, please.", "pause_after": 0.4}},
+        {{"voice": "onyx", "role": "man", "text": "Certainly. Could I take your surname? It's Parker.", "pause_after": 0.35}}
       ]
     }}
   ],
@@ -305,28 +292,76 @@ Return JSON:
     {{
       "order": 1,
       "part": 1,
-      "group_title": "Questions 1-5",
-      "instruction": "Complete the form. Write ONE WORD AND/OR A NUMBER.",
+      "group_title": "Questions 1-10",
+      "instruction": "Complete the form below. Write ONE WORD AND/OR A NUMBER for each answer.",
       "question_type": "notes_completion",
-      "question_text": "Name: ___",
-      "correct_answers": ["Parker"],
-      "audio_timestamp": 12.5
+      "question_text": "Hotel Booking Form\\nName: ___\\nRoom type: ___\\nNights: ___\\nArrival date: ___\\nBreakfast included: ___\\nPayment method: ___\\nCar park: ___\\nEmail: ___\\nPhone: ___\\nSpecial request: ___",
+      "correct_answers": ["Parker", "double", "2", "15th", "yes", "card", "free", "parker@mail.com", "07700", "late"],
+      "audio_timestamp": 8.0
+    }},
+    {{
+      "order": 11,
+      "part": 2,
+      "group_title": "Questions 11-15",
+      "instruction": "Choose the correct letter, A, B or C.",
+      "question_type": "mcq",
+      "question_text": "What time is breakfast served?",
+      "options": [
+        {{"letter": "a", "text": "6.30 to 9.00"}},
+        {{"letter": "b", "text": "7.00 to 10.00"}},
+        {{"letter": "c", "text": "7.30 to 10.30"}}
+      ],
+      "correct_answer": "b",
+      "audio_timestamp": 95.0
+    }},
+    {{
+      "order": 21,
+      "part": 3,
+      "group_title": "Questions 21-24",
+      "instruction": "What does each speaker say about the project? Choose FOUR answers from the box and write the correct letter, A-F.",
+      "question_type": "matching_features",
+      "question_text": "Match each person with the correct statement.",
+      "items": [
+        {{"id": "21", "text": "Anna"}},
+        {{"id": "22", "text": "Ben"}},
+        {{"id": "23", "text": "Carla"}},
+        {{"id": "24", "text": "David"}}
+      ],
+      "headings": [
+        {{"id": "a", "text": "Needs more data"}},
+        {{"id": "b", "text": "Worried about the deadline"}},
+        {{"id": "c", "text": "Happy with the results"}},
+        {{"id": "d", "text": "Suggests a new method"}},
+        {{"id": "e", "text": "Wants to change the topic"}},
+        {{"id": "f", "text": "Offers to write the report"}}
+      ],
+      "matching_correct": {{"21": "b", "22": "a", "23": "f", "24": "c"}},
+      "audio_timestamp": 185.0
     }}
   ]
 }}
 
-Rules (strict):
-- Exactly 4 parts (part 1–4). Part 1 conversation (2 voices), Part 2 monologue (1 main voice + short narrator), Part 3 2–3 speakers discussion, Part 4 academic lecture.
-- voice MUST be one of: alloy, echo, fable, onyx, nova, shimmer. Alternate voices for different speakers; narrator preferably alloy or echo.
-- Each segment.text is speakable English (not stage directions). Keep each segment under 350 characters when possible; longer OK but split ideas across segments.
-- pause_after: seconds of silence after the segment (0.2–2.5). Put ~2–3s before each new section starts.
-- About 40 questions: orders 1–10 part1, 11–20 part2, 21–30 part3, 31–40 part4.
-- Use ONLY allowed question_type values. Prefer notes_completion / fill_blank / table_completion for Part 1; MCQ + short_answer Part 2; matching/MCQ Part 3; notes/summary/sentence Part 4.
-- group_title + instruction on every question in a block.
-- Fill/notes: ___ blanks; correct_answers in order. Prefer one row per blank (order = question number).
-- audio_timestamp: seconds from start of WHOLE recording when that question becomes answerable (estimate from script flow).
-- Answers must be clearly stated in the script.
-- No essay and no summary_box. TFNG/YNNG and matching_headings are allowed when selected in admin.
+QUALITY RULES (strict — match real Cambridge CD Listening / our best manual mocks):
+1) Exactly 4 audio parts. Part1 = 2-speaker conversation; Part2 = monologue (+ short narrator); Part3 = 2–3 speakers discussion; Part4 = academic lecture.
+2) Voices ONLY: alloy, echo, fable, onyx, nova, shimmer. Different speakers = different voices. Narrator: alloy or echo.
+3) Speakable English only (no stage directions). Segments ≤350 chars; split longer ideas. pause_after 0.25–2.5; ~2–3s gap between parts.
+4) EXACTLY 40 questions, orders 1–40:
+   - Part 1 → orders 1–10
+   - Part 2 → orders 11–20
+   - Part 3 → orders 21–30
+   - Part 4 → orders 31–40
+5) Use ONLY allowed question_type values. Recommended mix:
+   - Part1: notes_completion / table_completion (form/notes) — prefer ONE multi-blank question covering 1–10 OR two blocks (1–5 and 6–10)
+   - Part2: mostly mcq (A–C), maybe short_answer
+   - Part3: matching_features / matching_sentences + mcq
+   - Part4: notes_completion / summary_completion / sentence_completion (multi-blank)
+6) Every question MUST have group_title + instruction (Cambridge wording).
+7) notes/summary/sentence/table: put the FULL form/notes in question_text with ___ for each blank; correct_answers in blank order (same length). Prefer multi-blank rows (like a paper form), not tiny one-word stems without context.
+8) MCQ MANDATORY: options array with at least 3 objects {{letter,text}} (full option wording, not just "A"). correct_answer is the letter (a/b/c). NEVER leave MCQ without options.
+9) matching_*: items (num/id + text) + headings/options (letter + text, usually 5–7 choices) + matching_correct map. One DB row may cover several question numbers via items.
+10) Every answer must be clearly said in the script (paraphrase OK for MCQ distractors).
+11) Rich scripts: each part needs enough spoken content for its 10 marks (not a 2-line stub). Aim ~45–90s spoken content per part before pauses.
+12) No essay, no summary_box.
 """
     return system, user
 
@@ -453,6 +488,132 @@ def synthesize_listening_audio(parts: list) -> tuple[bytes, dict[int, float], fl
         return audio_bytes, part_starts, float(total)
 
 
+def _part_from_order(order: int) -> int:
+    """Cambridge CD: 1–10 → P1, 11–20 → P2, 21–30 → P3, 31–40 → P4."""
+    try:
+        o = int(order)
+    except (TypeError, ValueError):
+        o = 1
+    if o <= 10:
+        return 1
+    if o <= 20:
+        return 2
+    if o <= 30:
+        return 3
+    return 4
+
+
+def _enrich_listening_questions(questions: list[dict]) -> list[dict]:
+    """Part/order/MCQ options ni mock Listening formatiga yaqinlashtirish."""
+    out: list[dict] = []
+    for q in questions:
+        if not isinstance(q, dict):
+            continue
+        row = dict(q)
+        try:
+            order = int(row.get('order') or 0)
+        except (TypeError, ValueError):
+            order = 0
+        if order < 1:
+            order = len(out) + 1
+            row['order'] = order
+        row['part'] = _part_from_order(order)
+        qt = str(row.get('question_type') or '').strip().lower().replace(' ', '_').replace('-', '_')
+        row['question_type'] = qt
+        # MCQ: options majburiy — string ro‘yxatni dictga aylantirish
+        if qt == 'mcq':
+            opts = row.get('options')
+            cleaned = []
+            if isinstance(opts, list):
+                for i, opt in enumerate(opts):
+                    if isinstance(opt, dict):
+                        letter = str(opt.get('letter') or opt.get('id') or chr(97 + i)).strip().lower()[:1]
+                        text = str(opt.get('text') or '').strip()
+                    else:
+                        letter = chr(97 + i)
+                        text = str(opt).strip()
+                        text = re.sub(r'^[A-Ha-h][\)\.\:]\s*', '', text)
+                    if text:
+                        cleaned.append({'letter': letter or chr(97 + i), 'text': text})
+            if cleaned:
+                row['options'] = cleaned
+            ca = str(row.get('correct_answer') or '').strip().lower()
+            if not ca and isinstance(row.get('correct_answers'), list) and row['correct_answers']:
+                ca = str(row['correct_answers'][0]).strip().lower()[:1]
+            if ca and len(ca) == 1 and ca.isalpha():
+                row['correct_answer'] = ca
+            # group defaults
+            if not str(row.get('instruction') or '').strip():
+                row['instruction'] = 'Choose the correct letter, A, B or C.'
+        if qt in (
+            'notes_completion', 'fill_blank', 'summary_completion',
+            'sentence_completion', 'table_completion',
+        ) and not str(row.get('instruction') or '').strip():
+            row['instruction'] = 'Write ONE WORD AND/OR A NUMBER for each answer.'
+        if not str(row.get('group_title') or '').strip():
+            p = row['part']
+            lo, hi = (p - 1) * 10 + 1, p * 10
+            row['group_title'] = f'Questions {lo}-{hi}'
+        out.append(row)
+    return out
+
+
+def _validate_listening_quality(data: dict) -> list[str]:
+    """Ideal CD Listening sifat tekshiruvi — xatolik matnlari."""
+    errors: list[str] = []
+    parts = data.get('parts') or []
+    questions = data.get('questions') or []
+    part_nos = {int(p.get('part')) for p in parts if isinstance(p, dict) and str(p.get('part') or '').isdigit()}
+    if len(part_nos) < 4:
+        errors.append(f'4 ta part kerak (bor: {sorted(part_nos)})')
+    for p in parts:
+        if not isinstance(p, dict):
+            continue
+        segs = [s for s in (p.get('segments') or []) if isinstance(s, dict) and str(s.get('text') or '').strip()]
+        chars = sum(len(str(s.get('text') or '')) for s in segs)
+        try:
+            pn = int(p.get('part') or 0)
+        except (TypeError, ValueError):
+            pn = 0
+        if chars < 280:
+            errors.append(f'Part {pn} script juda qisqa ({chars} belgi) — kamida ~280+')
+    if len(questions) < 28:
+        errors.append(f'Savollar kam: {len(questions)} (kamida ~30–40 kerak)')
+    mcq_n = 0
+    mcq_bad = 0
+    for q in questions:
+        if not isinstance(q, dict):
+            continue
+        qt = str(q.get('question_type') or '').lower()
+        if qt != 'mcq':
+            continue
+        mcq_n += 1
+        opts = q.get('options') if isinstance(q.get('options'), list) else []
+        good = 0
+        for opt in opts:
+            if isinstance(opt, dict) and str(opt.get('text') or '').strip():
+                good += 1
+            elif not isinstance(opt, dict) and str(opt).strip():
+                good += 1
+        if good < 3:
+            mcq_bad += 1
+    if mcq_n and mcq_bad:
+        errors.append(f'{mcq_bad}/{mcq_n} ta MCQ da A–C variant matni yo‘q')
+    # matching rows
+    for q in questions:
+        if not isinstance(q, dict):
+            continue
+        qt = str(q.get('question_type') or '').lower()
+        if not (qt.startswith('matching') or qt == 'classification'):
+            continue
+        items = q.get('items') if isinstance(q.get('items'), list) else []
+        heads = q.get('headings') if isinstance(q.get('headings'), list) else []
+        if len(items) < 2 or len(heads) < 3 or not isinstance(q.get('matching_correct'), dict):
+            errors.append(f'{qt} uchun items+headings+matching_correct to‘liq emas (order={q.get("order")})')
+            break
+    return errors
+
+
 def _normalize_listening_payload(data: dict, *, difficulty: str) -> dict:
     if not isinstance(data, dict):
         raise ValueError('OpenAI Listening object qaytarmadi')
@@ -484,6 +645,7 @@ def _normalize_listening_payload(data: dict, *, difficulty: str) -> dict:
         if qt in ('essay', 'summary_box'):
             continue
         cleaned_q.append(q)
+    cleaned_q = _enrich_listening_questions(cleaned_q)
     if len(parts) < 1:
         raise ValueError('OpenAI Listening parts/script qaytarmadi')
     # Kamida bitta gapiradigan segment
@@ -563,8 +725,33 @@ def generate_one_listening_bundle(
         index=index,
         total=total,
     )
-    raw = _call_openai_json(system=system, user=user, temperature=0.5, timeout=180)
+    raw = _call_openai_json(system=system, user=user, temperature=0.35, timeout=240)
     data = _normalize_listening_payload(raw, difficulty=difficulty)
+    quality_errs = _validate_listening_quality(data)
+    if quality_errs:
+        # Bir marta qayta so‘rash — MCQ options / 40 savol / boy script uchun
+        repair_user = (
+            user
+            + '\n\nPREVIOUS DRAFT WAS REJECTED. Fix ALL of these issues and return a FULL new JSON:\n- '
+            + '\n- '.join(quality_errs)
+            + '\nRemember: every MCQ needs options[{letter,text}×3+]; aim for 40 questions; rich 4-part scripts.'
+        )
+        try:
+            raw2 = _call_openai_json(system=system, user=repair_user, temperature=0.25, timeout=240)
+            data2 = _normalize_listening_payload(raw2, difficulty=difficulty)
+            errs2 = _validate_listening_quality(data2)
+            # Ikkinchi urinish yaxshiroq bo‘lsa — uni olamiz; aks holda birinchisini soft-accept
+            if len(errs2) < len(quality_errs) or not errs2:
+                data = data2
+                quality_errs = errs2
+        except Exception:
+            # Repair muvaffaqiyatsiz — birinchi draft bilan davom (MCQ tekshiruvi pastda)
+            pass
+        if quality_errs and any('MCQ' in e for e in quality_errs):
+            raise ValueError(
+                'OpenAI Listening sifati past (MCQ variantlari yo‘q). Qayta urinib ko‘ring. '
+                + '; '.join(quality_errs[:3])
+            )
 
     fields_list = _usable_questions(
         {'questions': data['questions']},
@@ -573,6 +760,17 @@ def generate_one_listening_bundle(
     )
     if not fields_list:
         raise ValueError('Listening savollari saqlash uchun yaroqsiz')
+    # Built MCQ still without options → chiqarib tashlash o‘rniga xato
+    for f in fields_list:
+        if f.get('question_type') != 'mcq':
+            continue
+        opts = (f.get('options_json') or {}).get('options') or []
+        has_abcd = any([f.get('option_a'), f.get('option_b'), f.get('option_c')])
+        if len(opts) < 3 and not has_abcd:
+            raise ValueError(
+                f'MCQ order={f.get("order")} da A–C variantlari yo‘q. '
+                'OpenAI qayta generatsiya qiling — options majburiy.'
+            )
 
     audio_bytes = b''
     part_starts: dict[int, float] = {1: 0.0, 2: 90.0, 3: 180.0, 4: 270.0}

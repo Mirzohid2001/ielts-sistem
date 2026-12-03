@@ -317,12 +317,23 @@ def _build_question_fields(
                 break
 
     answers = raw.get('correct_answers')
-    if isinstance(answers, list) and answers:
+    if isinstance(answers, list) and answers and q_type not in (
+        'mcq', 'true_false', 'true_false_not_given', 'yes_no_not_given',
+    ):
         correct_answer_json = [str(a).strip() for a in answers if str(a).strip()]
         if q_type != 'list_selection':
             options_json['blanks_count'] = len(correct_answer_json)
         if not correct_answer and len(correct_answer_json) == 1:
             correct_answer = correct_answer_json[0][:10]
+    elif isinstance(answers, list) and answers and q_type == 'mcq' and not correct_answer:
+        # MCQ: correct_answers ["b"] yoki ["b","d"] — fill blanks emas
+        letterish = [
+            str(a).strip().lower()[:1]
+            for a in answers
+            if str(a).strip() and str(a).strip().lower()[:1].isalpha()
+        ]
+        if letterish:
+            correct_answer = letterish[0] if len(letterish) == 1 else ','.join(letterish)
 
     # Notes/summary: ___ → [1] [2] — take.html inline fill bilan mos
     if q_type in (

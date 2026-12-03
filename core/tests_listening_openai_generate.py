@@ -12,9 +12,12 @@ from core.services.listening_openai_generate import (
     LISTENING_GENERATE_TYPE_CODES,
     _assign_timestamps,
     _chunk_text,
+    _enrich_listening_questions,
     _flatten_segments,
     _normalize_listening_payload,
     _normalize_voice,
+    _part_from_order,
+    _validate_listening_quality,
     generate_listening_tests_with_openai,
     generate_one_listening_bundle,
 )
@@ -143,6 +146,38 @@ class ListeningOpenAIUnitTests(TestCase):
         self.assertIn('true_false_not_given', types)
         self.assertNotIn('essay', types)
 
+    def test_part_from_order_cambridge_bands(self):
+        self.assertEqual(_part_from_order(1), 1)
+        self.assertEqual(_part_from_order(10), 1)
+        self.assertEqual(_part_from_order(11), 2)
+        self.assertEqual(_part_from_order(25), 3)
+        self.assertEqual(_part_from_order(40), 4)
+
+    def test_enrich_forces_part_and_mcq_options(self):
+        rows = _enrich_listening_questions([
+            {
+                'order': 15,
+                'part': 1,  # noto‘g‘ri — 15 → part 2
+                'question_type': 'mcq',
+                'question_text': 'When?',
+                'options': ['A) Morning', 'B) Noon', 'C) Night'],
+                'correct_answer': 'B',
+            }
+        ])
+        self.assertEqual(rows[0]['part'], 2)
+        self.assertEqual(len(rows[0]['options']), 3)
+        self.assertEqual(rows[0]['options'][0]['letter'], 'a')
+        self.assertEqual(rows[0]['correct_answer'], 'b')
+
+    def test_validate_flags_mcq_without_options(self):
+        data = _normalize_listening_payload(_sample_listening_payload(), difficulty='medium')
+        # break MCQ options
+        for q in data['questions']:
+            if q['question_type'] == 'mcq':
+                q['options'] = []
+        errs = _validate_listening_quality(data)
+        self.assertTrue(any('MCQ' in e for e in errs))
+
     def test_assign_timestamps_fills_missing(self):
         fields = [
             {'order': 1, 'options_json': {'part': 1}},
@@ -266,13 +301,17 @@ class ListeningOpenAIUnitTests(TestCase):
             with_audio=False,
         )
         self.assertEqual(len(created), 3)
-        self.assertEqual(mock_json.call_count, 3)
+        # Har bir test: asosiy + ixtiyoriy quality-repair chaqiruvi
+        self.assertGreaterEqual(mock_json.call_count, 3)
+        self.assertLessEqual(mock_json.call_count, 6)
 
     @patch('core.services.listening_openai_generate.synthesize_listening_audio')
     @patch('core.services.listening_openai_generate._call_openai_json')
     def test_second_failure_keeps_first(self, mock_json, mock_tts):
+        # 1-test: draft + repair; 2-test: asosiy chaqiruvda xato
         mock_json.side_effect = [
             _sample_listening_payload(title='First L'),
+            _sample_listening_payload(title='First L repair'),
             ValueError('boom'),
         ]
         mock_tts.return_value = (FAKE_MP3, {1: 0.0}, 10.0)
