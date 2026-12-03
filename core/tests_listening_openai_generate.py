@@ -178,6 +178,27 @@ class ListeningOpenAIUnitTests(TestCase):
         errs = _validate_listening_quality(data)
         self.assertTrue(any('MCQ' in e for e in errs))
 
+    def test_count_mark_slots_multi_blank_and_matching(self):
+        from core.services.listening_openai_generate import _count_listening_mark_slots
+        qs = [
+            {
+                'question_type': 'notes_completion',
+                'question_text': 'A ___ B ___ C ___',
+                'correct_answers': ['a', 'b', 'c'],
+            },
+            {
+                'question_type': 'mcq', 'max_choices': 2,
+                'options': [{'letter': x, 'text': x} for x in 'abcde'],
+                'correct_answers': ['b', 'c'],
+            },
+            {
+                'question_type': 'matching_info',
+                'items': [{'id': str(i), 'text': f'x{i}'} for i in range(15, 21)],
+                'matching_correct': {str(i): 'a' for i in range(15, 21)},
+            },
+        ]
+        self.assertEqual(_count_listening_mark_slots(qs), 3 + 2 + 6)
+
     def test_assign_timestamps_fills_missing(self):
         fields = [
             {'order': 1, 'options_json': {'part': 1}},

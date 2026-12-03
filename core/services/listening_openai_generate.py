@@ -36,15 +36,13 @@ LISTENING_GENERATE_TYPES: list[tuple[str, str]] = [
 ]
 LISTENING_GENERATE_TYPE_CODES = {c for c, _ in LISTENING_GENERATE_TYPES}
 
-# Cambridge CD Listening ga yaqin default taqsimot
+# Tonacademyuz Full Listening blueprint (form + MCQ + map + choose-two + matching + notes)
 DEFAULT_LISTENING_TYPES = (
     'notes_completion',
     'mcq',
+    'matching_info',
     'matching_features',
-    'summary_completion',
-    'sentence_completion',
-    'table_completion',
-    'short_answer',
+    'list_selection',
 )
 
 
@@ -257,111 +255,110 @@ def _build_listening_prompt(
 ) -> tuple[str, str]:
     types_csv = ', '.join(question_types)
     topic_line = (topic_hint or '').strip() or (
-        'everyday situations (Part 1), campus/tourism monologue (Part 2), '
-        'academic discussion (Part 3), university lecture (Part 4)'
+        'Part1 community course booking; Part2 community farm volunteers; '
+        'Part3 student research discussion; Part4 academic lecture (history/science)'
     )
     system = (
-        'You are a senior Cambridge IELTS Academic Listening item writer for computer-delivered exams '
-        '(Tonacademy / Engnovate CD style). Return ONLY valid JSON. '
-        'Scripts must sound like real IELTS audio: natural spoken English, clear answers, no stage directions. '
-        'Question paper layout must match real CD Listening: shared instruction boxes, form notes with [blanks], '
-        'MCQ with full A–C option texts, matching with items + box options.'
+        'You write ORIGINAL IELTS Academic Listening tests for Tonacademyuz computer-delivered practice. '
+        'Clone the PAPER LAYOUT of Cambridge CD Listening / Tonacademyuz Full Listening Test '
+        '(4 parts, 40 marks, form + MCQ + map labels + choose-two + matching + lecture notes). '
+        'Return ONLY valid JSON. Natural spoken English; answers clearly stated in the script; no stage directions.'
     )
-    user = f"""Create ONE complete IELTS Academic Listening practice test (test {index} of {total}).
+    user = f"""Create ONE complete original IELTS Academic Listening test (test {index} of {total}).
 
 Difficulty: {difficulty}
 Allowed question_type values ONLY: {types_csv}
-Topic focus: {topic_line}
+Topic focus (invent fresh content, do NOT copy a published Cambridge paper): {topic_line}
 
-Return JSON with this shape (examples show REQUIRED fields):
+FIXED BLUEPRINT — produce exactly this paper structure (40 marks total). Prefer FEWER DB rows with multi-blank / multi-item blocks (like Tonacademyuz HTML), not 40 tiny rows:
+
+PART 1 (conversation, 2 voices) — marks 1–10
+- ONE notes_completion row, order=1, part=1, group_title="Questions 1-10"
+- instruction: "Complete the form below. Write ONE WORD AND/OR A NUMBER for each answer."
+- question_text = realistic form with title + sections (Personal details / Course details / Additional information) and exactly 10 ___ blanks
+- Include an Example line (filled, not a blank) like real IELTS forms
+- correct_answers: 10 strings; use alternatives with | when needed (e.g. "harbour|harbor", "14|14th|fourteenth")
+
+PART 2 (monologue) — marks 11–20
+A) FOUR mcq rows, orders 11–14, part=2, group_title="Questions 11-14"
+   - instruction: "Choose the correct letter, A, B or C."
+   - EACH must have options:[{{letter,text}}×3] with FULL option wording
+   - correct_answer: "a"|"b"|"c"
+B) ONE matching_info row, order=15, part=2, group_title="Questions 15-20"
+   - instruction: "Label the map below. Choose the correct letter, A-H, for each answer."
+   - question_text: short map context (place names / what A–H mark); no need for real SVG
+   - items: 6 places with id "15".."20"
+   - headings: A–H location labels (8 choices)
+   - matching_correct: {{"15":"d","16":"g",...}}
+
+PART 3 (2–3 speakers) — marks 21–30
+A) ONE mcq row, order=21, part=3, group_title="Questions 21-22", max_choices=2
+   - instruction: "Choose TWO letters, A-E. ..."
+   - options A–E with full texts; correct_answers: ["b","c"] (two letters)
+B) FOUR mcq rows, orders 23–26, part=3, group_title="Questions 23-26"
+   - standard A/B/C MCQ with full options
+C) ONE matching_features row, order=27, part=3, group_title="Questions 27-30"
+   - instruction like: "What comment… Choose FOUR answers from the box… A-F"
+   - items ids "27".."30"; headings A–F comments; matching_correct map
+
+PART 4 (lecture) — marks 31–40
+- ONE notes_completion row, order=31, part=4, group_title="Questions 31-40"
+- instruction: "Complete the notes below. Write ONE WORD ONLY for each answer."
+- question_text = lecture notes with headings + bullets and exactly 10 ___ blanks
+- correct_answers: 10 one-word answers (alternatives with | OK)
+
+AUDIO parts[] — exactly 4 parts with rich speakable segments (not stubs):
+- Part1 dialogue; Part2 monologue + short narrator; Part3 discussion; Part4 lecture
+- voice ∈ alloy,echo,fable,onyx,nova,shimmer; different speakers ⇒ different voices
+- segments ≤350 chars; pause_after 0.25–2.5; ~2–3s between parts
+- Each part needs enough talk for its 10 marks (~12–25 spoken segments / part)
+
+JSON shape example (shortened — your output must be COMPLETE for all blocks above):
 {{
-  "title": "Hotel Booking and Guest Services",
+  "title": "Community Course and Farm Volunteers",
   "difficulty": "{difficulty}",
-  "parts": [
-    {{
-      "part": 1,
-      "title": "Section 1 — hotel booking",
-      "segments": [
-        {{"voice": "alloy", "role": "narrator", "text": "You will hear a conversation between a guest and a hotel receptionist.", "pause_after": 1.2}},
-        {{"voice": "nova", "role": "woman", "text": "Good morning. I'd like to book a double room for two nights, please.", "pause_after": 0.4}},
-        {{"voice": "onyx", "role": "man", "text": "Certainly. Could I take your surname? It's Parker.", "pause_after": 0.35}}
-      ]
-    }}
-  ],
+  "parts": [{{"part": 1, "title": "Booking a community course", "segments": [{{"voice":"alloy","role":"narrator","text":"You will hear a conversation…","pause_after":1.2}}]}}],
   "questions": [
     {{
-      "order": 1,
-      "part": 1,
-      "group_title": "Questions 1-10",
+      "order": 1, "part": 1, "group_title": "Questions 1-10",
       "instruction": "Complete the form below. Write ONE WORD AND/OR A NUMBER for each answer.",
       "question_type": "notes_completion",
-      "question_text": "Hotel Booking Form\\nName: ___\\nRoom type: ___\\nNights: ___\\nArrival date: ___\\nBreakfast included: ___\\nPayment method: ___\\nCar park: ___\\nEmail: ___\\nPhone: ___\\nSpecial request: ___",
-      "correct_answers": ["Parker", "double", "2", "15th", "yes", "card", "free", "parker@mail.com", "07700", "late"],
-      "audio_timestamp": 8.0
+      "question_text": "Westbrook Community Centre – Course Booking Form\\nExample Course: Beginners' Photography\\nPersonal details\\nSurname: ___\\nContact number: ___\\n… (10 blanks total)",
+      "correct_answers": ["Fairley", "07700 900316|07700900316", "library", "Thursday|Thu", "14|14th", "110", "manual", "harbour|harbor", "supermarket", "newsletter"]
     }},
     {{
-      "order": 11,
-      "part": 2,
-      "group_title": "Questions 11-15",
+      "order": 11, "part": 2, "group_title": "Questions 11-14",
       "instruction": "Choose the correct letter, A, B or C.",
       "question_type": "mcq",
-      "question_text": "What time is breakfast served?",
-      "options": [
-        {{"letter": "a", "text": "6.30 to 9.00"}},
-        {{"letter": "b", "text": "7.00 to 10.00"}},
-        {{"letter": "c", "text": "7.30 to 10.30"}}
-      ],
-      "correct_answer": "b",
-      "audio_timestamp": 95.0
+      "question_text": "Why was the farm closed last year?",
+      "options": [{{"letter":"a","text":"a lack of money"}},{{"letter":"b","text":"damage caused by a storm"}},{{"letter":"c","text":"a problem with a building"}}],
+      "correct_answer": "c"
     }},
     {{
-      "order": 21,
-      "part": 3,
-      "group_title": "Questions 21-24",
-      "instruction": "What does each speaker say about the project? Choose FOUR answers from the box and write the correct letter, A-F.",
-      "question_type": "matching_features",
-      "question_text": "Match each person with the correct statement.",
-      "items": [
-        {{"id": "21", "text": "Anna"}},
-        {{"id": "22", "text": "Ben"}},
-        {{"id": "23", "text": "Carla"}},
-        {{"id": "24", "text": "David"}}
-      ],
-      "headings": [
-        {{"id": "a", "text": "Needs more data"}},
-        {{"id": "b", "text": "Worried about the deadline"}},
-        {{"id": "c", "text": "Happy with the results"}},
-        {{"id": "d", "text": "Suggests a new method"}},
-        {{"id": "e", "text": "Wants to change the topic"}},
-        {{"id": "f", "text": "Offers to write the report"}}
-      ],
-      "matching_correct": {{"21": "b", "22": "a", "23": "f", "24": "c"}},
-      "audio_timestamp": 185.0
+      "order": 15, "part": 2, "group_title": "Questions 15-20",
+      "instruction": "Label the map below. Choose the correct letter, A-H, for each answer.",
+      "question_type": "matching_info",
+      "question_text": "Ashcombe Community Farm map. Locations A–H are marked.",
+      "items": [{{"id":"15","text":"volunteers' room"}},{{"id":"16","text":"tool store"}},{{"id":"17","text":"pig pens"}},{{"id":"18","text":"beehives"}},{{"id":"19","text":"first aid point"}},{{"id":"20","text":"vegetable garden"}}],
+      "headings": [{{"id":"a","text":"A"}},{{"id":"b","text":"B"}},{{"id":"c","text":"C"}},{{"id":"d","text":"D"}},{{"id":"e","text":"E"}},{{"id":"f","text":"F"}},{{"id":"g","text":"G"}},{{"id":"h","text":"H"}}],
+      "matching_correct": {{"15":"d","16":"g","17":"b","18":"h","19":"e","20":"c"}}
+    }},
+    {{
+      "order": 21, "part": 3, "group_title": "Questions 21-22",
+      "instruction": "Choose TWO letters, A-E.",
+      "question_type": "mcq", "max_choices": 2,
+      "question_text": "Which TWO reasons do the students give for choosing the topic?",
+      "options": [{{"letter":"a","text":"…"}},{{"letter":"b","text":"…"}},{{"letter":"c","text":"…"}},{{"letter":"d","text":"…"}},{{"letter":"e","text":"…"}}],
+      "correct_answers": ["b","c"]
     }}
   ]
 }}
 
-QUALITY RULES (strict — match real Cambridge CD Listening / our best manual mocks):
-1) Exactly 4 audio parts. Part1 = 2-speaker conversation; Part2 = monologue (+ short narrator); Part3 = 2–3 speakers discussion; Part4 = academic lecture.
-2) Voices ONLY: alloy, echo, fable, onyx, nova, shimmer. Different speakers = different voices. Narrator: alloy or echo.
-3) Speakable English only (no stage directions). Segments ≤350 chars; split longer ideas. pause_after 0.25–2.5; ~2–3s gap between parts.
-4) EXACTLY 40 questions, orders 1–40:
-   - Part 1 → orders 1–10
-   - Part 2 → orders 11–20
-   - Part 3 → orders 21–30
-   - Part 4 → orders 31–40
-5) Use ONLY allowed question_type values. Recommended mix:
-   - Part1: notes_completion / table_completion (form/notes) — prefer ONE multi-blank question covering 1–10 OR two blocks (1–5 and 6–10)
-   - Part2: mostly mcq (A–C), maybe short_answer
-   - Part3: matching_features / matching_sentences + mcq
-   - Part4: notes_completion / summary_completion / sentence_completion (multi-blank)
-6) Every question MUST have group_title + instruction (Cambridge wording).
-7) notes/summary/sentence/table: put the FULL form/notes in question_text with ___ for each blank; correct_answers in blank order (same length). Prefer multi-blank rows (like a paper form), not tiny one-word stems without context.
-8) MCQ MANDATORY: options array with at least 3 objects {{letter,text}} (full option wording, not just "A"). correct_answer is the letter (a/b/c). NEVER leave MCQ without options.
-9) matching_*: items (num/id + text) + headings/options (letter + text, usually 5–7 choices) + matching_correct map. One DB row may cover several question numbers via items.
-10) Every answer must be clearly said in the script (paraphrase OK for MCQ distractors).
-11) Rich scripts: each part needs enough spoken content for its 10 marks (not a 2-line stub). Aim ~45–90s spoken content per part before pauses.
-12) No essay, no summary_box.
+STRICT:
+- Use ONLY allowed types. No essay, no summary_box.
+- Every MCQ MUST include full options texts (never empty).
+- correct_answers length must equal number of ___ blanks.
+- Invent original topics/names; do not plagiarize real Cambridge scripts.
 """
     return system, user
 
@@ -537,14 +534,35 @@ def _enrich_listening_questions(questions: list[dict]) -> list[dict]:
                         cleaned.append({'letter': letter or chr(97 + i), 'text': text})
             if cleaned:
                 row['options'] = cleaned
-            ca = str(row.get('correct_answer') or '').strip().lower()
-            if not ca and isinstance(row.get('correct_answers'), list) and row['correct_answers']:
-                ca = str(row['correct_answers'][0]).strip().lower()[:1]
-            if ca and len(ca) == 1 and ca.isalpha():
-                row['correct_answer'] = ca
-            # group defaults
+            # Choose TWO/THREE
+            try:
+                mc = int(row.get('max_choices') or 1)
+            except (TypeError, ValueError):
+                mc = 1
+            letters_from_list = []
+            if isinstance(row.get('correct_answers'), list):
+                letters_from_list = [
+                    str(a).strip().lower()[:1]
+                    for a in row['correct_answers']
+                    if str(a).strip() and str(a).strip().lower()[:1].isalpha()
+                ]
+            if len(letters_from_list) >= 2:
+                row['max_choices'] = max(mc, len(letters_from_list))
+                row['correct_answers'] = letters_from_list
+                row['correct_answer'] = ','.join(letters_from_list)
+            else:
+                ca = str(row.get('correct_answer') or '').strip().lower()
+                if not ca and letters_from_list:
+                    ca = letters_from_list[0]
+                if ca and len(ca) == 1 and ca.isalpha():
+                    row['correct_answer'] = ca
+                if mc >= 2:
+                    row['max_choices'] = mc
             if not str(row.get('instruction') or '').strip():
-                row['instruction'] = 'Choose the correct letter, A, B or C.'
+                if int(row.get('max_choices') or 1) >= 2:
+                    row['instruction'] = 'Choose TWO letters, A-E.'
+                else:
+                    row['instruction'] = 'Choose the correct letter, A, B or C.'
         if qt in (
             'notes_completion', 'fill_blank', 'summary_completion',
             'sentence_completion', 'table_completion',
@@ -558,8 +576,43 @@ def _enrich_listening_questions(questions: list[dict]) -> list[dict]:
     return out
 
 
+def _count_listening_mark_slots(questions: list) -> int:
+    """40 ball = blanks + MCQ (+choose-two) + matching items."""
+    slots = 0
+    for q in questions:
+        if not isinstance(q, dict):
+            continue
+        qt = str(q.get('question_type') or '').lower()
+        if qt in (
+            'notes_completion', 'fill_blank', 'summary_completion',
+            'sentence_completion', 'table_completion', 'short_answer',
+        ):
+            answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
+            text = str(q.get('question_text') or '')
+            n_blank = len(re.findall(r'_{2,}|\[[^\]]+\]', text))
+            slots += max(len(answers), n_blank, 1)
+        elif qt == 'mcq':
+            try:
+                mc = int(q.get('max_choices') or 1)
+            except (TypeError, ValueError):
+                mc = 1
+            if mc < 2 and isinstance(q.get('correct_answers'), list) and len(q['correct_answers']) >= 2:
+                mc = len(q['correct_answers'])
+            slots += max(1, mc)
+        elif qt == 'list_selection':
+            answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
+            slots += max(len(answers), 2)
+        elif qt.startswith('matching') or qt == 'classification':
+            items = q.get('items') if isinstance(q.get('items'), list) else []
+            corr = q.get('matching_correct') if isinstance(q.get('matching_correct'), dict) else {}
+            slots += max(len(items), len(corr), 1)
+        else:
+            slots += 1
+    return slots
+
+
 def _validate_listening_quality(data: dict) -> list[str]:
-    """Ideal CD Listening sifat tekshiruvi — xatolik matnlari."""
+    """Tonacademyuz Full Test blueprint sifat tekshiruvi."""
     errors: list[str] = []
     parts = data.get('parts') or []
     questions = data.get('questions') or []
@@ -575,10 +628,19 @@ def _validate_listening_quality(data: dict) -> list[str]:
             pn = int(p.get('part') or 0)
         except (TypeError, ValueError):
             pn = 0
-        if chars < 280:
-            errors.append(f'Part {pn} script juda qisqa ({chars} belgi) — kamida ~280+')
-    if len(questions) < 28:
-        errors.append(f'Savollar kam: {len(questions)} (kamida ~30–40 kerak)')
+        if chars < 400:
+            errors.append(f'Part {pn} script juda qisqa ({chars} belgi) — kamida ~400+')
+    mark_slots = _count_listening_mark_slots(questions)
+    if mark_slots < 35:
+        errors.append(f'Ball slotlari kam: {mark_slots} (ideal 40; kamida 35)')
+    # Blueprint blocks
+    types = [str(q.get('question_type') or '').lower() for q in questions if isinstance(q, dict)]
+    if not any(t in ('notes_completion', 'table_completion') for t in types):
+        errors.append('Part1/4 form yoki notes_completion yo‘q')
+    if 'mcq' not in types:
+        errors.append('MCQ bloki yo‘q')
+    if not any(t.startswith('matching') for t in types):
+        errors.append('Map/matching bloki yo‘q (matching_info yoki matching_features)')
     mcq_n = 0
     mcq_bad = 0
     for q in questions:
@@ -595,11 +657,11 @@ def _validate_listening_quality(data: dict) -> list[str]:
                 good += 1
             elif not isinstance(opt, dict) and str(opt).strip():
                 good += 1
-        if good < 3:
+        need = 5 if int(q.get('max_choices') or 1) >= 2 else 3
+        if good < need:
             mcq_bad += 1
     if mcq_n and mcq_bad:
-        errors.append(f'{mcq_bad}/{mcq_n} ta MCQ da A–C variant matni yo‘q')
-    # matching rows
+        errors.append(f'{mcq_bad}/{mcq_n} ta MCQ da variant matnlari yetarli emas')
     for q in questions:
         if not isinstance(q, dict):
             continue
@@ -611,6 +673,19 @@ def _validate_listening_quality(data: dict) -> list[str]:
         if len(items) < 2 or len(heads) < 3 or not isinstance(q.get('matching_correct'), dict):
             errors.append(f'{qt} uchun items+headings+matching_correct to‘liq emas (order={q.get("order")})')
             break
+    # form blanks: notes with many answers preferred
+    big_notes = False
+    for q in questions:
+        if not isinstance(q, dict):
+            continue
+        if str(q.get('question_type') or '').lower() not in ('notes_completion', 'table_completion', 'summary_completion'):
+            continue
+        answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
+        if len(answers) >= 8:
+            big_notes = True
+            break
+    if not big_notes:
+        errors.append('Kamida bitta 8–10 blankli form/notes bloki kerak (Tonacademyuz uslubi)')
     return errors
 
 

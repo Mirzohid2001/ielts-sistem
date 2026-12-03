@@ -271,7 +271,10 @@ def _build_question_fields(
     option_a = option_b = option_c = option_d = ''
     correct_answer = str(raw.get('correct_answer') or '').strip()
     correct_answer_json: list = []
-    max_choices = 1
+    try:
+        max_choices = max(1, int(raw.get('max_choices') or 1))
+    except (TypeError, ValueError):
+        max_choices = 1
 
     raw_options = raw.get('options')
     if isinstance(raw_options, list) and raw_options:
