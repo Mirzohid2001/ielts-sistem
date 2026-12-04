@@ -15,84 +15,185 @@ from core.services.reading_openai_generate import (
     _normalize_raw_test,
     _openai_model,
     _unwrap_test_object,
+    _validate_reading_quality,
     generate_one_reading_test_dict,
     generate_reading_tests_with_openai,
 )
 
 User = get_user_model()
 
+_PASSAGE_LINE = (
+    'Researchers examined coastal systems, biological networks and publication practices '
+    'across decades of carefully documented fieldwork and laboratory comparison. '
+)
 
-def _sample_openai_payload(**overrides):
+
+def _rich_passages():
+    p1 = (_PASSAGE_LINE * 55)
+    p2_paras = []
+    for L in 'ABCDEFG':
+        p2_paras.append(f'{L} {_PASSAGE_LINE * 8}')
+    p2 = '\n'.join(p2_paras)
+    p3 = (_PASSAGE_LINE * 55)
+    return [
+        {'order': 1, 'title': 'Rising Seas', 'subtitle': 'Coastal change', 'text': p1},
+        {'order': 2, 'title': 'Slime Mould', 'text': p2},
+        {'order': 3, 'title': 'Urban Design', 'subtitle': 'Science culture', 'text': p3},
+    ]
+
+
+def _sample_blueprint_paper(**overrides):
+    notes_lines = [
+        'Coastal defences — Notes',
+        'History',
+        '• Major flood year: ___',
+        '• Walls use ___ steel',
+        'Design',
+        '• Gates open with the ___',
+        '• Sensors measure water ___',
+        'Impact',
+        '• Farms lost ___ land',
+        '• Tourism needs careful ___',
+        '• Budget rose to ___ million',
+    ]
+    sent_lines = [
+        'The mould solved mazes using ___ cues.',
+        'Scientists compared it to human ___.',
+        'Networks formed after brief ___.',
+        'Later models predicted traffic ___.',
+    ]
+    questions = []
+    for i, ans in enumerate(
+        ['TRUE', 'FALSE', 'NOT GIVEN', 'TRUE', 'FALSE', 'TRUE'], start=1
+    ):
+        questions.append({
+            'order': i, 'part': 1, 'group_title': 'Questions 1-6',
+            'instruction': 'Do the following statements agree with the information?',
+            'question_type': 'true_false_not_given',
+            'question_text': f'Statement number {i} about coastal barriers.',
+            'correct_answer': ans,
+        })
+    questions.append({
+        'order': 7, 'part': 1, 'group_title': 'Questions 7-13',
+        'instruction': 'Complete the notes below. Choose ONE WORD AND/OR A NUMBER from the passage.',
+        'question_type': 'notes_completion',
+        'question_text': '\n'.join(notes_lines),
+        'correct_answers': ['1953', '62', 'tide', 'pressure', 'arable', 'management', '40'],
+    })
+    questions.append({
+        'order': 14, 'part': 2, 'group_title': 'Questions 14-20',
+        'instruction': 'Choose the correct heading for each paragraph.',
+        'question_type': 'matching_headings',
+        'question_text': 'Match headings to paragraphs A–G.',
+        'items': [
+            {'id': str(n), 'text': f'Paragraph {L}'}
+            for n, L in enumerate('ABCDEFG', start=14)
+        ],
+        'headings': [
+            {'id': rid, 'text': f'Heading {rid} about networks'}
+            for rid in ('i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix')
+        ],
+        'matching_correct': {
+            str(n): rid for n, rid in zip(
+                range(14, 21), ('i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii')
+            )
+        },
+    })
+    questions.append({
+        'order': 21, 'part': 2, 'group_title': 'Questions 21-22',
+        'instruction': 'Choose TWO letters, A-E.',
+        'question_type': 'mcq',
+        'max_choices': 2,
+        'question_text': 'Which TWO findings surprised the biologists?',
+        'options': [
+            {'letter': L, 'text': f'Finding {L.upper()} about the organism'}
+            for L in 'abcde'
+        ],
+        'correct_answers': ['b', 'd'],
+        'correct_answer': 'b,d',
+    })
+    questions.append({
+        'order': 23, 'part': 2, 'group_title': 'Questions 23-26',
+        'instruction': 'Complete the sentences. Choose NO MORE THAN TWO WORDS from the passage.',
+        'question_type': 'sentence_completion',
+        'question_text': '\n'.join(sent_lines),
+        'correct_answers': ['chemical', 'memory', 'starvation', 'flows'],
+    })
+    for i in range(27, 32):
+        questions.append({
+            'order': i, 'part': 3, 'group_title': 'Questions 27-31',
+            'instruction': 'Choose the correct letter, A, B, C or D.',
+            'question_type': 'mcq',
+            'question_text': f'What is the writer’s point in question {i}?',
+            'options': [
+                {'letter': L, 'text': f'Option {L.upper()} for stem {i}'}
+                for L in 'abcd'
+            ],
+            'correct_answer': 'b',
+        })
+    for i, ans in enumerate(['YES', 'NO', 'NOT GIVEN', 'YES', 'NO'], start=32):
+        questions.append({
+            'order': i, 'part': 3, 'group_title': 'Questions 32-36',
+            'instruction': 'Do the following statements agree with the claims of the writer?',
+            'question_type': 'yes_no_not_given',
+            'question_text': f'Claim number {i} about science culture.',
+            'correct_answer': ans,
+        })
+    questions.append({
+        'order': 37, 'part': 3, 'group_title': 'Questions 37-40',
+        'instruction': 'Complete the summary using the list of words, A-I, below.',
+        'question_type': 'summary_box',
+        'question_text': (
+            'Proposed solutions\n'
+            'Pre-registration makes it hard to [37] an analysis. Reports rely on [38]. '
+            'Plans need proper [39]. The deeper issue is the [40] of science.'
+        ),
+        'options': [
+            {'letter': L, 'text': word}
+            for L, word in zip(
+                'abcdefghi',
+                ['alter', 'design', 'verification', 'curiosity', 'accuracy',
+                 'culture', 'novelty', 'replicate', 'training'],
+            )
+        ],
+        'matching_correct': {'37': 'a', '38': 'b', '39': 'c', '40': 'f'},
+    })
     data = {
         'title': 'AI Climate Reading',
         'difficulty': 'medium',
-        'passages': [
-            {
-                'order': 1,
-                'title': 'Rising Seas',
-                'subtitle': 'Coastal change',
-                'text': 'A long academic passage about coastal flooding and barriers. ' * 8,
-            },
-            {
-                'order': 2,
-                'title': 'Slime Mould',
-                'text': 'A First idea.\nB Second idea.\nC Third idea. ' + ('More text. ' * 40),
-            },
-            {
-                'order': 3,
-                'title': 'Urban Design',
-                'text': 'Passage three about cities and transport planning. ' * 10,
-            },
-        ],
-        'questions': [
-            {
-                'order': 1,
-                'part': 1,
-                'group_title': 'Questions 1-2',
-                'instruction': 'TRUE/FALSE/NOT GIVEN',
-                'question_type': 'true_false_not_given',
-                'question_text': 'Floods increased after 1950.',
-                'correct_answer': 'TRUE',
-            },
-            {
-                'order': 2,
-                'part': 1,
-                'group_title': 'Questions 1-2',
-                'question_type': 'true_false_not_given',
-                'question_text': 'Barriers are useless.',
-                'correct_answer': 'FALSE',
-            },
-            {
-                'order': 14,
-                'part': 2,
-                'group_title': 'Questions 14-16',
-                'question_type': 'matching_headings',
-                'question_text': 'Match headings',
-                'items': [
-                    {'id': '14', 'text': 'Paragraph A'},
-                    {'id': '15', 'text': 'Paragraph B'},
-                    {'id': '16', 'text': 'Paragraph C'},
-                ],
-                'headings': [
-                    {'id': 'i', 'text': 'One'},
-                    {'id': 'ii', 'text': 'Two'},
-                    {'id': 'iii', 'text': 'Three'},
-                ],
-                'matching_correct': {'14': 'i', '15': 'ii', '16': 'iii'},
-            },
-            {
-                'order': 27,
-                'part': 3,
-                'group_title': 'Questions 27',
-                'question_type': 'mcq',
-                'question_text': 'Main idea?',
-                'options': ['A) Alpha', 'B) Beta', 'C) Gamma'],
-                'correct_answer': 'b',
-            },
-        ],
+        'questions': questions,
     }
     data.update(overrides)
     return data
+
+
+def _sample_openai_payload(**overrides):
+    paper = _sample_blueprint_paper(**{
+        k: v for k, v in overrides.items() if k not in ('passages', 'questions')
+    })
+    data = {
+        'title': paper.get('title', 'AI Climate Reading'),
+        'difficulty': paper.get('difficulty', 'medium'),
+        'passages': overrides.get('passages') or _rich_passages(),
+        'questions': overrides.get('questions') or paper['questions'],
+    }
+    for k, v in overrides.items():
+        if k not in ('passages', 'questions'):
+            data[k] = v
+    return data
+
+
+def _two_pass_side_effect(paper=None, passages=None):
+    paper_payload = paper if paper is not None else _sample_blueprint_paper()
+    passage_payload = passages if passages is not None else _rich_passages()
+
+    def _fn(*args, **kwargs):
+        user = kwargs.get('user') or ''
+        if 'Write exactly 3 Reading passages' in user or 'QUESTION PAPER JSON' in user:
+            return {'passages': passage_payload}
+        return dict(paper_payload)
+
+    return _fn
 
 
 class ReadingOpenAIGenerateUnitTests(TestCase):
@@ -114,21 +215,22 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
 
     @patch('core.services.reading_openai_generate._call_openai_json')
     def test_generate_one_calls_openai(self, mock_call):
-        mock_call.return_value = _sample_openai_payload()
+        mock_call.side_effect = _two_pass_side_effect()
         out = generate_one_reading_test_dict(
             difficulty='easy',
             question_types=['mcq', 'true_false_not_given'],
             topic_hint='oceans',
         )
         self.assertEqual(out['title'], 'AI Climate Reading')
-        self.assertTrue(mock_call.called)
-        kwargs = mock_call.call_args.kwargs
-        self.assertIn('mcq', kwargs['user'])
-        self.assertIn('oceans', kwargs['user'])
+        self.assertGreaterEqual(mock_call.call_count, 2)
+        first_user = mock_call.call_args_list[0].kwargs['user']
+        self.assertIn('oceans', first_user)
+        self.assertIn('QUESTION PAPER', first_user.upper())
+        self.assertIn('true_false_not_given', first_user)
 
     @patch('core.services.reading_openai_generate._call_openai_json')
     def test_generate_persists_inactive_reading(self, mock_call):
-        mock_call.return_value = _sample_openai_payload()
+        mock_call.side_effect = _two_pass_side_effect()
         cat = Category.objects.create(name='AI Gen', slug='ai-gen-reading')
         created = generate_reading_tests_with_openai(
             category=cat,
@@ -144,18 +246,17 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
         self.assertTrue(t.title.startswith('AI — '))
         self.assertIn('OpenAI', t.description)
         self.assertEqual(ReadingPassage.objects.filter(test=t).count(), 3)
-        self.assertGreaterEqual(Question.objects.filter(test=t).count(), 3)
+        self.assertGreaterEqual(Question.objects.filter(test=t).count(), 10)
         q14 = Question.objects.get(test=t, order=14)
         self.assertEqual(q14.question_type, 'matching_headings')
         self.assertEqual(q14.options_json['items'][0]['num'], 14)
         self.assertIsInstance(q14.correct_answer_json, dict)
+        q37 = Question.objects.get(test=t, order=37)
+        self.assertEqual(q37.question_type, 'summary_box')
 
     @patch('core.services.reading_openai_generate._call_openai_json')
     def test_generate_two_tests_two_calls(self, mock_call):
-        mock_call.side_effect = [
-            _sample_openai_payload(title='T1'),
-            _sample_openai_payload(title='T2'),
-        ]
+        mock_call.side_effect = _two_pass_side_effect()
         cat = Category.objects.create(name='AI Two', slug='ai-two')
         created = generate_reading_tests_with_openai(
             category=cat,
@@ -163,25 +264,24 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
             question_types=['mcq'],
         )
         self.assertEqual(len(created), 2)
-        self.assertEqual(mock_call.call_count, 2)
+        # Har test: paper + passages
+        self.assertGreaterEqual(mock_call.call_count, 4)
 
-    def test_generate_rejects_empty_types(self):
-        with self.assertRaises(ValueError):
-            generate_one_reading_test_dict(question_types=[])
-
-    def test_generate_filters_invalid_types_keeps_valid(self):
+    def test_generate_empty_types_uses_blueprint(self):
         with patch('core.services.reading_openai_generate._call_openai_json') as mock_call:
-            mock_call.return_value = _sample_openai_payload()
-            generate_one_reading_test_dict(question_types=['essay', 'mcq', 'notes_completion', 'bogus'])
-            user_prompt = mock_call.call_args.kwargs['user']
-            allowed = next(
-                line for line in user_prompt.splitlines()
-                if line.startswith('Allowed question_type')
+            mock_call.side_effect = _two_pass_side_effect()
+            out = generate_one_reading_test_dict(question_types=[])
+            self.assertEqual(out['title'], 'AI Climate Reading')
+            self.assertEqual(_validate_reading_quality(out), [])
+
+    def test_generate_ignores_invalid_types_keeps_blueprint(self):
+        with patch('core.services.reading_openai_generate._call_openai_json') as mock_call:
+            mock_call.side_effect = _two_pass_side_effect()
+            out = generate_one_reading_test_dict(
+                question_types=['essay', 'mcq', 'notes_completion', 'bogus'],
             )
-            self.assertIn('mcq', allowed)
-            self.assertIn('notes_completion', allowed)
-            self.assertNotIn('essay', allowed)
-            self.assertNotIn('bogus', allowed)
+            self.assertGreaterEqual(len(out['questions']), 10)
+            self.assertEqual(_validate_reading_quality(out), [])
 
     def test_normalize_falls_back_invalid_difficulty(self):
         raw = _normalize_raw_test(
@@ -269,7 +369,7 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
 
     @patch('core.services.reading_openai_generate._call_openai_json')
     def test_generate_clamps_test_count_and_difficulty(self, mock_call):
-        mock_call.return_value = _sample_openai_payload()
+        mock_call.side_effect = _two_pass_side_effect()
         cat = Category.objects.create(name='Clamp', slug='clamp-ai')
         created = generate_reading_tests_with_openai(
             category=cat,
@@ -278,15 +378,21 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
             question_types=['mcq'],
         )
         self.assertEqual(len(created), 5)  # max 5
-        self.assertEqual(mock_call.call_count, 5)
+        self.assertGreaterEqual(mock_call.call_count, 10)  # 5 × (paper+passages)
         self.assertEqual(created[0].difficulty, 'medium')
 
     @patch('core.services.reading_openai_generate._call_openai_json')
     def test_second_call_failure_keeps_first_test(self, mock_call):
-        mock_call.side_effect = [
-            _sample_openai_payload(title='First OK'),
-            ValueError('OpenAI timeout'),
-        ]
+        good = _two_pass_side_effect(paper=_sample_blueprint_paper(title='First OK'))
+        calls = {'n': 0}
+
+        def _side(*args, **kwargs):
+            calls['n'] += 1
+            if calls['n'] <= 2:
+                return good(*args, **kwargs)
+            raise ValueError('OpenAI timeout')
+
+        mock_call.side_effect = _side
         cat = Category.objects.create(name='Partial', slug='partial-ai')
         before = Test.objects.count()
         with self.assertRaises(ValueError):
@@ -300,14 +406,28 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
 
     @patch('core.services.reading_openai_generate._call_openai_json')
     def test_empty_passages_after_normalize_raises(self, mock_call):
-        mock_call.return_value = {
-            'title': 'Empty',
-            'passages': [{'order': 1, 'text': '   '}],
-            'questions': [{'order': 1, 'question_type': 'mcq', 'question_text': 'Q', 'options': ['a']}],
-        }
+        # Paper OK, passages empty → fail on passage stage
+        mock_call.side_effect = [
+            _sample_blueprint_paper(),
+            {'passages': [{'order': 1, 'text': '   '}]},
+            {'passages': [{'order': 1, 'text': '   '}]},  # repair still empty
+        ]
         cat = Category.objects.create(name='EmptyP', slug='empty-p-ai')
         with self.assertRaises(ValueError):
             generate_reading_tests_with_openai(category=cat, question_types=['mcq'])
+
+    def test_blueprint_sample_passes_quality(self):
+        data = _normalize_raw_test(_sample_openai_payload(), difficulty='medium')
+        self.assertEqual(_validate_reading_quality(data), [])
+
+    def test_validate_flags_missing_summary_box(self):
+        data = _normalize_raw_test(_sample_openai_payload(), difficulty='medium')
+        data['questions'] = [
+            q for q in data['questions']
+            if str(q.get('question_type')) != 'summary_box'
+        ]
+        errs = _validate_reading_quality(data)
+        self.assertTrue(any('summary_box' in e for e in errs))
 
 
 class ReadingOpenAIGenerateDeepTests(TestCase):
@@ -315,69 +435,13 @@ class ReadingOpenAIGenerateDeepTests(TestCase):
 
     @patch('core.services.reading_openai_generate._call_openai_json')
     def test_pipeline_to_take_page(self, mock_call):
-        mock_call.return_value = {
-            'title': 'Deep OpenAI Reading',
-            'difficulty': 'medium',
-            'passages': [
-                {
-                    'order': 1,
-                    'title': 'North Sea',
-                    'subtitle': 'Dutch barriers',
-                    'text': 'Holding back the sea with engineering. ' * 20,
-                },
-                {
-                    'order': 2,
-                    'title': 'Slime',
-                    'text': 'A First.\nB Second.\nC Third. ' + ('Body. ' * 30),
-                },
-                {'order': 3, 'title': 'Cities', 'text': 'Urban planning passage content. ' * 20},
-            ],
-            'questions': [
-                {
-                    'order': 1, 'part': 1, 'group_title': 'Questions 1-2',
-                    'instruction': 'Do the following statements agree…',
-                    'question_type': 'true_false_not_given',
-                    'question_text': 'The flood was in 1953.',
-                    'correct_answer': 'TRUE',
-                },
-                {
-                    'order': 2, 'part': 1, 'group_title': 'Questions 1-2',
-                    'question_type': 'true_false_not_given',
-                    'question_text': 'Barriers failed.',
-                    'correct_answer': 'FALSE',
-                },
-                {
-                    'order': 7, 'part': 1, 'group_title': 'Questions 7',
-                    'instruction': 'ONE WORD ONLY',
-                    'question_type': 'summary_completion',
-                    'question_text': 'Walls of ___ steel.',
-                    'correct_answers': ['62'],
-                },
-                {
-                    'order': 14, 'part': 2, 'group_title': 'Questions 14-16',
-                    'question_type': 'matching_headings',
-                    'question_text': 'Match',
-                    'items': [
-                        {'id': '14', 'text': 'Paragraph A'},
-                        {'id': '15', 'text': 'Paragraph B'},
-                        {'id': '16', 'text': 'Paragraph C'},
-                    ],
-                    'headings': [
-                        {'id': 'i', 'text': 'History'},
-                        {'id': 'ii', 'text': 'Science'},
-                        {'id': 'iii', 'text': 'Future'},
-                    ],
-                    'matching_correct': {'14': 'i', '15': 'ii', '16': 'iii'},
-                },
-                {
-                    'order': 27, 'part': 3, 'group_title': 'Questions 27',
-                    'question_type': 'mcq',
-                    'question_text': 'Best title?',
-                    'options': ['A) One', 'B) Two'],
-                    'correct_answer': 'a',
-                },
-            ],
-        }
+        passages = _rich_passages()
+        passages[0]['title'] = 'North Sea'
+        passages[0]['subtitle'] = 'Dutch barriers'
+        mock_call.side_effect = _two_pass_side_effect(
+            paper=_sample_blueprint_paper(title='Deep OpenAI Reading'),
+            passages=passages,
+        )
         user = User.objects.create_user('openai-reader', password='Pass12345!')
         access, _ = UserModuleAccess.objects.get_or_create(user=user)
         access.can_access_ielts = True
@@ -393,7 +457,9 @@ class ReadingOpenAIGenerateDeepTests(TestCase):
         q7 = Question.objects.get(test=t, order=7)
         self.assertIn('[1]', q7.question_text)
         q14 = Question.objects.get(test=t, order=14)
-        self.assertTrue(q14.check_user_answer('{"14":"i","15":"ii","16":"iii"}'))
+        self.assertTrue(q14.check_user_answer(
+            '{"14":"i","15":"ii","16":"iii","17":"iv","18":"v","19":"vi","20":"vii"}'
+        ))
 
         t.is_active = True
         t.save(update_fields=['is_active'])
@@ -404,7 +470,7 @@ class ReadingOpenAIGenerateDeepTests(TestCase):
         self.assertContains(resp, 'exam-container--tonacademy-reading')
         self.assertContains(resp, 'READING PASSAGE 1')
         self.assertContains(resp, 'Dutch barriers')
-        self.assertContains(resp, 'Questions 1-2')
+        self.assertContains(resp, 'Questions 1-6')
         self.assertContains(resp, 'List of Headings')
         self.assertContains(resp, 'Paragraph A')
         self.assertContains(resp, 'data-order="14"')
@@ -426,7 +492,7 @@ class ReadingOpenAIGenerateFormTests(TestCase):
         self.assertEqual(len(qs), 1)
         self.assertEqual(qs[0].pk, self.cat.pk)
 
-    def test_requires_question_types(self):
+    def test_empty_types_defaults_to_blueprint(self):
         form = ReadingOpenAIGenerateForm(
             data={
                 'category': self.cat.pk,
@@ -437,8 +503,8 @@ class ReadingOpenAIGenerateFormTests(TestCase):
                 'title_prefix': '',
             }
         )
-        self.assertFalse(form.is_valid())
-        self.assertIn('question_types', form.errors)
+        self.assertTrue(form.is_valid())
+        self.assertEqual(form.cleaned_data['question_types'], list(DEFAULT_SELECTED_TYPES))
 
     def test_rejects_test_count_out_of_range(self):
         form = ReadingOpenAIGenerateForm(

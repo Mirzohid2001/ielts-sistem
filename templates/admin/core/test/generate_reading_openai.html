@@ -185,21 +185,21 @@
     <div class="rpi-badge">OpenAI · Reading only</div>
     <h1>OpenAI dan Reading yaratish</h1>
     <p>
-      Savol turlarini, qiyinlikni va nechta test kerakligini tanlang —
-      OpenAI Academic Reading (3 passage, Part 1–3) yasaydi. PDF import va boshqa AI Gemini da qoladi.
+      Tonacademyuz Full Reading blueprint: TFNG+notes 1–13, headings+Choose TWO+sentences 14–26,
+      MCQ+YNNG+summary_box 27–40. Two-pass: savol qog‘ozi → 3 passage. PDF/Gemini alohida.
     </p>
   </div>
 
   <div class="rpi-steps">
     <div class="rpi-step">
       <span>1</span>
-      <strong>Tanlash</strong>
-      <small>Turlar, qiyinlik, soni</small>
+      <strong>Savol qog‘ozi</strong>
+      <small>40 ball · Full Test blueprint</small>
     </div>
     <div class="rpi-step">
       <span>2</span>
-      <strong>OpenAI</strong>
-      <small>Har test alohida so‘rov</small>
+      <strong>3 passage</strong>
+      <small>Javoblarga mos matn</small>
     </div>
     <div class="rpi-step">
       <span>3</span>
@@ -250,7 +250,11 @@
     </div>
 
     <div class="rpi-card">
-      <h2>Savol turlari</h2>
+      <h2>Blueprint (o‘zgarmaydi)</h2>
+      <p class="help" style="margin:0 0 12px;">
+        TFNG+notes · headings+Choose TWO+sentences · MCQ+YNNG+summary_box.
+        Quyidagi checkboxlar faqat eslatma — struktura doim shu blueprint.
+      </p>
       <div class="rpi-row{% if form.question_types.errors %} errors{% endif %}">
         {{ form.question_types.errors }}
         <div class="rpi-types">
@@ -262,7 +266,8 @@
 
     <p class="rpi-note">
       <strong>OPENAI_API_KEY</strong> .env da bo‘lishi shart.
-      Model: <code>OPENAI_READING_MODEL</code> yoki <code>OPENAI_MODEL</code> (default <code>gpt-4o-mini</code>).
+      Model: <code>OPENAI_READING_MODEL</code> / <code>OPENAI_MODEL</code> (default <code>gpt-4o</code>).
+      1 ta to‘liq test 3–8 daqiqa va kredit sarflashi mumkin (two-pass).
       Yaratilgan testlar faol emas — passage/javoblarni tekshirib yoqing.
     </p>
 
@@ -270,9 +275,10 @@
       <input type="submit" value="OpenAI bilan yaratish" class="default" id="rog-submit">
       <a href="{% url 'admin:core_test_changelist' %}" class="button cancel-link">Bekor qilish</a>
       <a href="{% url 'admin:core_test_import_reading_pdf' %}" class="button">PDF import (Gemini)</a>
+      <a href="{% url 'admin:core_test_generate_listening_openai' %}" class="button">Listening (OpenAI)</a>
     </div>
     <div class="rpi-wait" id="rog-wait">
-      OpenAI ishlayapti — har bir to‘liq Reading 1–3 daqiqa olishi mumkin. Sahifani yopmang.
+      Savol qog‘ozi → 3 passage ketmoqda — 3–8 daqiqa kutishingiz mumkin. Sahifani yopmang.
     </div>
   </form>
 </div>

@@ -23,22 +23,25 @@ READING_GENERATE_TYPES: list[tuple[str, str]] = [
 ]
 READING_GENERATE_TYPE_CODES = {c for c, _ in READING_GENERATE_TYPES}
 
+# Tonacademyuz Full Reading blueprint — tip checkbox strukturani buzmasin
 DEFAULT_SELECTED_TYPES = (
     'true_false_not_given',
-    'yes_no_not_given',
+    'notes_completion',
     'matching_headings',
-    'matching_info',
-    'summary_completion',
     'mcq',
-    'short_answer',
+    'sentence_completion',
+    'yes_no_not_given',
+    'summary_box',
 )
+BLUEPRINT_READING_TYPES = DEFAULT_SELECTED_TYPES
 
 
 def _openai_model() -> str:
+    """Reading paper+passages: mini odatda sifatsiz — default gpt-4o."""
     return (
         os.environ.get('OPENAI_READING_MODEL', '').strip()
         or os.environ.get('OPENAI_MODEL', '').strip()
-        or 'gpt-4o-mini'
+        or 'gpt-4o'
     )
 
 
@@ -48,7 +51,7 @@ def _call_openai_json(
     user: str,
     model: str = '',
     temperature: float = 0.45,
-    timeout: int = 150,
+    timeout: int = 180,
 ) -> dict:
     """OpenAI Chat Completions → JSON object (writing feedback parseriga bog‘lanmaydi)."""
     api_key = os.environ.get('OPENAI_API_KEY', '').strip()
@@ -106,70 +109,162 @@ def _call_openai_json(
     return data
 
 
-def _build_prompt(
+def _build_reading_questions_prompt(
     *,
     difficulty: str,
-    question_types: list[str],
     topic_hint: str = '',
     index: int = 1,
     total: int = 1,
 ) -> tuple[str, str]:
-    types_csv = ', '.join(question_types)
-    topic_line = (topic_hint or '').strip() or 'varied Academic IELTS topics (science, history, environment, society)'
-    system = (
-        'You are an expert IELTS Academic Reading test writer for a computer-delivered exam UI '
-        '(left passage, right questions, Part 1–3). Return ONLY valid JSON.'
+    """Bosqich 1: faqat savol qog‘ozi (Tonacademyuz Reading Full Test layout)."""
+    topic_line = (topic_hint or '').strip() or (
+        'fresh original Academic topics: coastal engineering; biology/organism behaviour; '
+        'science publishing / research methods'
     )
-    user = f"""Create ONE complete IELTS Academic Reading practice test (test {index} of {total}).
+    system = (
+        'You are a Cambridge IELTS Academic Reading item writer for Tonacademyuz CD exams. '
+        'Return ONLY valid JSON with keys title, difficulty, questions (no passages yet). '
+        'Clone the PAPER LAYOUT of IELTS_Reading_Practice_Test_Tonacademyuz.html in structure. '
+        'Invent original content — do not copy published Cambridge or Tonacademy passages.'
+    )
+    user = f"""Create the QUESTION PAPER only for Academic Reading test {index} of {total}.
 
 Difficulty: {difficulty}
-Allowed question_type values ONLY: {types_csv}
 Topic focus: {topic_line}
 
-Return JSON with this exact shape:
+Return JSON:
 {{
-  "title": "short Academic Reading title",
+  "title": "short original title",
   "difficulty": "{difficulty}",
+  "questions": [ /* blocks below — COMPLETE */ ]
+}}
+
+MANDATORY BLOCKS (~40 marks). Prefer multi-item / multi-blank rows where natural:
+
+1) Part1 TFNG — SIX true_false_not_given, orders 1–6, part=1, group_title="Questions 1-6"
+   instruction: "Do the following statements agree with the information given in Reading Passage 1?"
+   Each: full statement stem; correct_answer: TRUE|FALSE|NOT GIVEN (or a/b/c)
+
+2) Part1 notes — ONE notes_completion, order=7, part=1, group_title="Questions 7-13"
+   instruction: "Complete the notes below. Choose ONE WORD AND/OR A NUMBER from the passage for each answer."
+   question_text: titled notes with section headings + bullets; exactly 7 ___ blanks
+   correct_answers: 7 values (| alternatives OK)
+
+3) Part2 headings — ONE matching_headings, order=14, part=2, group_title="Questions 14-20"
+   instruction: "Reading Passage 2 has seven paragraphs, A–G. Choose the correct heading…"
+   items: seven {{"id":"14".."20","text":"Paragraph A"}} … G
+   headings: ≥9 roman ids i,ii,… with full heading texts (include unused distractors)
+   matching_correct: complete for all seven
+
+4) Part2 Choose TWO — ONE mcq, order=21, part=2, group_title="Questions 21-22", max_choices=2
+   instruction: "Choose TWO letters, A-E."
+   options A–E full texts; correct_answers: two letters
+
+5) Part2 sentences — ONE sentence_completion (or summary_completion), order=23, part=2,
+   group_title="Questions 23-26"
+   instruction: "Complete the sentences below. Choose NO MORE THAN TWO WORDS from the passage…"
+   question_text: 4 sentences each with one ___; correct_answers: 4 answers
+
+6) Part3 MCQ — FIVE mcq, orders 27–31, part=3, group_title="Questions 27-31"
+   instruction: "Choose the correct letter, A, B, C or D."
+   Each: stem + 4 options with full texts; correct_answer letter
+
+7) Part3 YNNG — FIVE yes_no_not_given, orders 32–36, part=3, group_title="Questions 32-36"
+   instruction: YES/NO/NOT GIVEN claims-of-writer table
+   correct_answer: YES|NO|NOT GIVEN
+
+8) Part3 summary box — ONE summary_box, order=37, part=3, group_title="Questions 37-40"
+   instruction: "Complete the summary using the list of words, A-I, below."
+   question_text: short titled summary with [37] [38] [39] [40] slots (or ___)
+   options/headings: nine {{"letter"/"id":"a".."i","text":"word"}}
+   matching_correct: map "37"→letter … "40"→letter (or 1..4 — import remaps)
+
+STRICT types only: true_false_not_given, notes_completion, matching_headings, mcq,
+sentence_completion, summary_completion, yes_no_not_given, summary_box.
+Every MCQ must include full option texts. Answers must be determinable from a future passage.
+"""
+    return system, user
+
+
+def _build_reading_passages_prompt(
+    *,
+    difficulty: str,
+    paper: dict,
+    topic_hint: str = '',
+) -> tuple[str, str]:
+    """Bosqich 2: savollarga mos 3 ta Academic passage."""
+    q_compact = []
+    for q in paper.get('questions') or []:
+        if not isinstance(q, dict):
+            continue
+        q_compact.append({
+            'order': q.get('order'),
+            'part': q.get('part'),
+            'question_type': q.get('question_type'),
+            'question_text': str(q.get('question_text') or '')[:260],
+            'correct_answer': q.get('correct_answer'),
+            'correct_answers': q.get('correct_answers'),
+            'matching_correct': q.get('matching_correct'),
+            'options': q.get('options'),
+            'items': q.get('items'),
+            'headings': q.get('headings'),
+            'max_choices': q.get('max_choices'),
+        })
+    paper_json = json.dumps({
+        'title': paper.get('title'),
+        'difficulty': difficulty,
+        'questions': q_compact,
+    }, ensure_ascii=False)[:14000]
+    topic_line = (topic_hint or '').strip()
+    system = (
+        'You write IELTS Academic Reading passages that exactly support a given question paper. '
+        'Return ONLY JSON with key "passages". Original academic English; no stage directions.'
+    )
+    user = f"""Write exactly 3 Reading passages for this question paper.
+
+Topic hint: {topic_line or 'match the paper'}
+Difficulty: {difficulty}
+
+QUESTION PAPER JSON:
+{paper_json}
+
+Return:
+{{
   "passages": [
-    {{
-      "order": 1,
-      "title": "Passage title",
-      "subtitle": "optional italic subtitle",
-      "text": "full passage 700–900 words; Passage 2/3 with lettered paragraphs start lines with A / B / C…"
-    }}
-  ],
-  "questions": [
-    {{
-      "order": 1,
-      "part": 1,
-      "group_title": "Questions 1-6",
-      "question_type": "one of the allowed types",
-      "question_text": "stem or summary/notes body with ___ blanks",
-      "instruction": "full IELTS block instruction",
-      "options": ["A text", "B text"],
-      "correct_answer": "a or TRUE or short string",
-      "correct_answers": ["blank", "answers"],
-      "items": [{{"id": "14", "text": "Paragraph A"}}],
-      "headings": [{{"id": "i", "text": "heading"}}],
-      "matching_correct": {{"14": "ii"}},
-      "box_title": "optional"
-    }}
+    {{"order": 1, "title": "...", "subtitle": "optional", "text": "700–950 words"}},
+    {{"order": 2, "title": "...", "subtitle": "optional", "text": "lettered A–G paragraphs; 700–950 words"}},
+    {{"order": 3, "title": "...", "subtitle": "optional", "text": "700–950 words"}}
   ]
 }}
 
-Rules (strict):
-- Exactly 3 passages (order 1–3). Passage texts must support the questions; invent realistic academic content.
-- About 40 questions: orders 1–13 part 1, 14–26 part 2, 27–40 part 3.
-- Use ONLY the allowed question_type values; distribute them across parts like a real Cambridge paper.
-- Prefer one DB row per question number (order = IELTS number). For matching_headings you may use ONE multi-item row whose items ids are the question numbers (e.g. 14–20).
-- group_title + instruction on every question in a block.
-- Fill/summary: use ___ in question_text; correct_answers in order.
-- TFNG/YNNG: correct_answer TRUE/FALSE/NOT GIVEN or YES/NO/NOT GIVEN.
-- MCQ: 3–4 options; correct_answer letter a/b/c/d.
-- Every question must have a verifiable correct answer from the passage.
-- Do not include Listening or Writing types.
+Rules:
+- Passage 1 supports Q1–13; Passage 2 supports Q14–26; Passage 3 supports Q27–40.
+- Passage 2 MUST start paragraphs with letter labels on their own lines: "A …", "B …", … "G …"
+  (matching_headings items map to these letters).
+- Every correct answer must appear naturally (or be clearly inferable) in the matching passage.
+- TFNG/YNNG: include True/Yes facts, False/No contradictions, and Not Given gaps.
+- Aim ≥700 words per passage (≥4500 characters). Formal Academic register.
+- Do NOT invent answers that contradict the paper JSON.
 """
     return system, user
+
+
+def _build_prompt(
+    *,
+    difficulty: str,
+    question_types: list[str] | None = None,
+    topic_hint: str = '',
+    index: int = 1,
+    total: int = 1,
+) -> tuple[str, str]:
+    """Legacy single-prompt (tests); production uses two-pass helpers."""
+    _ = question_types
+    return _build_reading_questions_prompt(
+        difficulty=difficulty,
+        topic_hint=topic_hint,
+        index=index,
+        total=total,
+    )
 
 
 def _unwrap_test_object(data: dict) -> dict:
@@ -183,10 +278,299 @@ def _unwrap_test_object(data: dict) -> dict:
                 isinstance(item.get('passages'), list) or isinstance(item.get('questions'), list)
             ):
                 return item
-        # tests[] bor lekin ichida mos object yo‘q
         if tests and isinstance(tests[0], dict):
             return tests[0]
     return data
+
+
+def _part_from_order(order: int) -> int:
+    try:
+        o = int(order)
+    except (TypeError, ValueError):
+        o = 1
+    if o <= 13:
+        return 1
+    if o <= 26:
+        return 2
+    return 3
+
+
+def _enrich_reading_questions(questions: list[dict]) -> list[dict]:
+    out: list[dict] = []
+    for q in questions:
+        if not isinstance(q, dict):
+            continue
+        row = dict(q)
+        try:
+            order = int(row.get('order') or 0)
+        except (TypeError, ValueError):
+            order = 0
+        if order < 1:
+            order = len(out) + 1
+            row['order'] = order
+        row['part'] = _part_from_order(order)
+        qt = str(row.get('question_type') or '').strip().lower().replace(' ', '_').replace('-', '_')
+        # aliases
+        aliases = {
+            'tfng': 'true_false_not_given',
+            'true_false_ng': 'true_false_not_given',
+            'ynng': 'yes_no_not_given',
+            'notes': 'notes_completion',
+            'headings': 'matching_headings',
+            'summary_with_box': 'summary_box',
+        }
+        row['question_type'] = aliases.get(qt, qt)
+        qt = row['question_type']
+        if qt == 'mcq':
+            opts = row.get('options')
+            cleaned = []
+            if isinstance(opts, list):
+                for i, opt in enumerate(opts):
+                    if isinstance(opt, dict):
+                        letter = str(opt.get('letter') or opt.get('id') or chr(97 + i)).strip().lower()[:1]
+                        text = str(opt.get('text') or '').strip()
+                    else:
+                        letter = chr(97 + i)
+                        text = str(opt).strip()
+                        text = re.sub(r'^[A-Ha-h][\)\.\:]\s*', '', text)
+                    if text:
+                        cleaned.append({'letter': letter or chr(97 + i), 'text': text})
+            if cleaned:
+                row['options'] = cleaned
+            try:
+                mc = int(row.get('max_choices') or 1)
+            except (TypeError, ValueError):
+                mc = 1
+            letters_from_list = []
+            if isinstance(row.get('correct_answers'), list):
+                letters_from_list = [
+                    str(a).strip().lower()[:1]
+                    for a in row['correct_answers']
+                    if str(a).strip() and str(a).strip().lower()[:1].isalpha()
+                ]
+            if len(letters_from_list) >= 2:
+                row['max_choices'] = max(mc, len(letters_from_list))
+                row['correct_answers'] = letters_from_list
+                row['correct_answer'] = ','.join(letters_from_list)
+            if not str(row.get('instruction') or '').strip():
+                if int(row.get('max_choices') or 1) >= 2:
+                    row['instruction'] = 'Choose TWO letters, A-E.'
+                else:
+                    row['instruction'] = 'Choose the correct letter, A, B, C or D.'
+        if qt in (
+            'notes_completion', 'fill_blank', 'summary_completion',
+            'sentence_completion', 'table_completion',
+        ) and not str(row.get('instruction') or '').strip():
+            row['instruction'] = 'Choose ONE WORD AND/OR A NUMBER from the passage for each answer.'
+        if not str(row.get('group_title') or '').strip():
+            p = row['part']
+            bands = {1: 'Questions 1-13', 2: 'Questions 14-26', 3: 'Questions 27-40'}
+            row['group_title'] = bands.get(p, f'Questions {order}')
+        out.append(row)
+    return out
+
+
+def _count_reading_mark_slots(questions: list) -> int:
+    slots = 0
+    for q in questions:
+        if not isinstance(q, dict):
+            continue
+        qt = str(q.get('question_type') or '').lower()
+        if qt in (
+            'notes_completion', 'fill_blank', 'summary_completion',
+            'sentence_completion', 'table_completion', 'short_answer',
+        ):
+            answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
+            text = str(q.get('question_text') or '')
+            n_blank = len(re.findall(r'_{2,}|\[[^\]]+\]', text))
+            slots += max(len(answers), n_blank, 1)
+        elif qt == 'summary_box':
+            answers_map = q.get('matching_correct') if isinstance(q.get('matching_correct'), dict) else {}
+            text = str(q.get('question_text') or '')
+            n_slot = len(re.findall(r'\[[^\]]+\]|_{2,}', text))
+            slots += max(len(answers_map), n_slot, 1)
+        elif qt == 'mcq':
+            try:
+                mc = int(q.get('max_choices') or 1)
+            except (TypeError, ValueError):
+                mc = 1
+            if mc < 2 and isinstance(q.get('correct_answers'), list) and len(q['correct_answers']) >= 2:
+                mc = len(q['correct_answers'])
+            slots += max(1, mc)
+        elif qt == 'list_selection':
+            answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
+            slots += max(len(answers), 2)
+        elif qt.startswith('matching') or qt == 'classification':
+            items = q.get('items') if isinstance(q.get('items'), list) else []
+            corr = q.get('matching_correct') if isinstance(q.get('matching_correct'), dict) else {}
+            slots += max(len(items), len(corr), 1)
+        else:
+            slots += 1
+    return slots
+
+
+def _passage_word_count(text: str) -> int:
+    return len(re.findall(r"[A-Za-z0-9']+", text or ''))
+
+
+def _validate_reading_quality(data: dict) -> list[str]:
+    """Tonacademyuz Full Reading blueprint sifat tekshiruvi."""
+    errors: list[str] = []
+    passages = [p for p in (data.get('passages') or []) if isinstance(p, dict)]
+    questions = [q for q in (data.get('questions') or []) if isinstance(q, dict)]
+
+    if len(passages) < 3:
+        errors.append(f'3 ta passage kerak (bor: {len(passages)})')
+    for i, p in enumerate(passages[:3], start=1):
+        text = str(p.get('text') or '')
+        words = _passage_word_count(text)
+        if words < 450:
+            errors.append(f'Passage {i} juda qisqa ({words} so‘z) — kamida ~450+')
+        if i == 2:
+            letters = set(re.findall(r'(?m)^([A-G])\b', text))
+            if len(letters) < 5:
+                errors.append('Passage 2 da A–G harfli paragraf kam (matching_headings uchun)')
+
+    mark_slots = _count_reading_mark_slots(questions)
+    if mark_slots < 35:
+        errors.append(f'Ball slotlari kam: {mark_slots} (ideal 40; kamida 35)')
+
+    def _band(q: dict) -> int:
+        try:
+            return _part_from_order(int(q.get('order') or 0))
+        except (TypeError, ValueError):
+            return 1
+
+    tfng = [
+        q for q in questions
+        if str(q.get('question_type') or '').lower() in ('true_false_not_given', 'true_false')
+        and _band(q) == 1
+    ]
+    if len(tfng) < 4:
+        errors.append(f'Part1 TFNG kam: {len(tfng)} (kamida 4–6, Questions 1–6)')
+
+    notes = [
+        q for q in questions
+        if str(q.get('question_type') or '').lower() in (
+            'notes_completion', 'fill_blank', 'summary_completion', 'table_completion',
+        )
+        and _band(q) == 1
+    ]
+    notes_slots = 0
+    for q in notes:
+        answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
+        text = str(q.get('question_text') or '')
+        notes_slots = max(notes_slots, len(answers), len(re.findall(r'_{2,}|\[[^\]]+\]', text)))
+    if notes_slots < 5:
+        errors.append('Part1 notes/fill 5–7 blank kerak (Questions 7–13)')
+
+    headings = [
+        q for q in questions
+        if str(q.get('question_type') or '').lower() == 'matching_headings'
+    ]
+    head_items = 0
+    for q in headings:
+        items = q.get('items') if isinstance(q.get('items'), list) else []
+        head_items = max(head_items, len(items))
+    if head_items < 5:
+        errors.append('Part2 matching_headings yo‘q yoki items < 5 (Questions 14–20)')
+
+    choose_two = False
+    for q in questions:
+        if str(q.get('question_type') or '').lower() != 'mcq':
+            continue
+        try:
+            mc = int(q.get('max_choices') or 1)
+        except (TypeError, ValueError):
+            mc = 1
+        answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
+        if mc >= 2 or len(answers) >= 2:
+            choose_two = True
+            break
+    if not choose_two:
+        errors.append('Part2 Choose TWO MCQ yo‘q (Questions 21–22)')
+
+    sent = [
+        q for q in questions
+        if str(q.get('question_type') or '').lower() in (
+            'sentence_completion', 'summary_completion', 'fill_blank',
+        )
+        and _band(q) == 2
+    ]
+    sent_slots = 0
+    for q in sent:
+        answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
+        text = str(q.get('question_text') or '')
+        sent_slots = max(sent_slots, len(answers), len(re.findall(r'_{2,}|\[[^\]]+\]', text)))
+    if sent_slots < 3:
+        errors.append('Part2 sentence/summary completion 3–4 blank kerak (Questions 23–26)')
+
+    p3_mcq = [
+        q for q in questions
+        if str(q.get('question_type') or '').lower() == 'mcq'
+        and _band(q) == 3
+        and int(q.get('max_choices') or 1) < 2
+    ]
+    if len(p3_mcq) < 3:
+        errors.append(f'Part3 MCQ kam: {len(p3_mcq)} (kamida 3–5, Questions 27–31)')
+
+    ynng = [
+        q for q in questions
+        if str(q.get('question_type') or '').lower() == 'yes_no_not_given'
+        and _band(q) == 3
+    ]
+    if len(ynng) < 3:
+        errors.append(f'Part3 YNNG kam: {len(ynng)} (kamida 3–5, Questions 32–36)')
+
+    boxes = [q for q in questions if str(q.get('question_type') or '').lower() == 'summary_box']
+    box_ok = False
+    for q in boxes:
+        text = str(q.get('question_text') or '')
+        n_slot = len(re.findall(r'\[[^\]]+\]|_{2,}', text))
+        corr = q.get('matching_correct') if isinstance(q.get('matching_correct'), dict) else {}
+        opts = q.get('options') if isinstance(q.get('options'), list) else []
+        heads = q.get('headings') if isinstance(q.get('headings'), list) else []
+        if max(n_slot, len(corr)) >= 3 and (len(opts) >= 6 or len(heads) >= 6):
+            box_ok = True
+            break
+    if not box_ok:
+        errors.append('Part3 summary_box 3–4 slot + A–I bank kerak (Questions 37–40)')
+
+    covered = {_band(q) for q in questions}
+    if not {1, 2, 3} <= covered:
+        errors.append(f'Savollar 3 partni qoplamagan (bor: {sorted(covered)})')
+
+    mcq_n = mcq_bad = 0
+    for q in questions:
+        if str(q.get('question_type') or '').lower() != 'mcq':
+            continue
+        mcq_n += 1
+        opts = q.get('options') if isinstance(q.get('options'), list) else []
+        good = 0
+        for opt in opts:
+            if isinstance(opt, dict) and str(opt.get('text') or '').strip():
+                good += 1
+            elif not isinstance(opt, dict) and str(opt).strip():
+                good += 1
+        need = 5 if int(q.get('max_choices') or 1) >= 2 else 3
+        if good < need:
+            mcq_bad += 1
+    if mcq_n and mcq_bad:
+        errors.append(f'{mcq_bad}/{mcq_n} ta MCQ da variant matnlari yetarli emas')
+
+    for q in questions:
+        qt = str(q.get('question_type') or '').lower()
+        if not (qt.startswith('matching') or qt in ('classification', 'summary_box')):
+            continue
+        if qt == 'summary_box':
+            continue  # yuqorida tekshirildi
+        items = q.get('items') if isinstance(q.get('items'), list) else []
+        heads = q.get('headings') if isinstance(q.get('headings'), list) else []
+        corr = q.get('matching_correct') if isinstance(q.get('matching_correct'), dict) else None
+        if len(items) < 2 or len(heads) < 3 or not corr:
+            errors.append(f'{qt} items+headings+matching_correct to‘liq emas (order={q.get("order")})')
+            break
+    return errors
 
 
 def _normalize_raw_test(data: dict, *, difficulty: str) -> dict:
@@ -203,11 +587,11 @@ def _normalize_raw_test(data: dict, *, difficulty: str) -> dict:
     for q in raw_questions:
         if not isinstance(q, dict):
             continue
-        # Writing essay Reading AI dan chiqariladi
         qt = str(q.get('question_type') or '').strip().lower().replace(' ', '_').replace('-', '_')
         if qt == 'essay':
             continue
         questions.append(q)
+    questions = _enrich_reading_questions(questions)
     if not passages:
         raise ValueError('OpenAI passage qaytarmadi')
     if not questions:
@@ -220,6 +604,18 @@ def _normalize_raw_test(data: dict, *, difficulty: str) -> dict:
     }
 
 
+def _stub_passages() -> list[dict]:
+    filler = ('Academic research explores patterns across societies and environments. ' * 60)
+    p2 = '\n'.join(
+        f'{L} {filler}' for L in 'ABCDEFG'
+    )
+    return [
+        {'order': 1, 'title': 'Passage 1', 'text': filler},
+        {'order': 2, 'title': 'Passage 2', 'text': p2},
+        {'order': 3, 'title': 'Passage 3', 'text': filler},
+    ]
+
+
 def generate_one_reading_test_dict(
     *,
     difficulty: str = 'medium',
@@ -228,23 +624,105 @@ def generate_one_reading_test_dict(
     index: int = 1,
     total: int = 1,
 ) -> dict:
-    types = [
-        t for t in (question_types or list(DEFAULT_SELECTED_TYPES))
-        if t in READING_GENERATE_TYPE_CODES
-    ]
-    if not types:
-        raise ValueError('Kamida bitta Reading savol turi tanlang.')
+    # Tip tanlovi blueprintni buzmasin
+    _ = question_types
     if difficulty not in ('easy', 'medium', 'hard'):
         difficulty = 'medium'
-    system, user = _build_prompt(
+    model = _openai_model()
+
+    # ——— Bosqich 1: savol qog‘ozi ———
+    sys_q, user_q = _build_reading_questions_prompt(
         difficulty=difficulty,
-        question_types=types,
         topic_hint=topic_hint,
         index=index,
         total=total,
     )
-    data = _call_openai_json(system=system, user=user)
-    return _normalize_raw_test(data, difficulty=difficulty)
+    raw_paper = _call_openai_json(
+        system=sys_q, user=user_q, model=model, temperature=0.3, timeout=240,
+    )
+    if not isinstance(raw_paper.get('passages'), list) or not raw_paper.get('passages'):
+        raw_paper = dict(raw_paper)
+        raw_paper['passages'] = _stub_passages()
+    paper = _normalize_raw_test(raw_paper, difficulty=difficulty)
+    paper_errs = [
+        e for e in _validate_reading_quality({**paper, 'passages': _stub_passages()})
+        if not e.startswith('Passage ')
+    ]
+    if paper_errs:
+        repair = (
+            user_q
+            + '\n\nREJECTED. Fix ALL issues and return FULL questions JSON:\n- '
+            + '\n- '.join(paper_errs)
+        )
+        raw_paper2 = _call_openai_json(
+            system=sys_q, user=repair, model=model, temperature=0.2, timeout=240,
+        )
+        if not isinstance(raw_paper2.get('passages'), list) or not raw_paper2.get('passages'):
+            raw_paper2 = dict(raw_paper2)
+            raw_paper2['passages'] = paper['passages']
+        paper2 = _normalize_raw_test(raw_paper2, difficulty=difficulty)
+        errs2 = [
+            e for e in _validate_reading_quality({**paper2, 'passages': _stub_passages()})
+            if not e.startswith('Passage ')
+        ]
+        if len(errs2) <= len(paper_errs):
+            paper, paper_errs = paper2, errs2
+        if paper_errs:
+            raise ValueError(
+                'Reading savol qog‘ozi sifati past (Tonacademy blueprint). '
+                + '; '.join(paper_errs[:4])
+            )
+
+    # ——— Bosqich 2: passages ———
+    sys_p, user_p = _build_reading_passages_prompt(
+        difficulty=difficulty, paper=paper, topic_hint=topic_hint,
+    )
+    raw_pass = _call_openai_json(
+        system=sys_p, user=user_p, model=model, temperature=0.4, timeout=240,
+    )
+    passages = raw_pass.get('passages') if isinstance(raw_pass, dict) else None
+    if not isinstance(passages, list) or len(passages) < 3:
+        raw_pass = _call_openai_json(
+            system=sys_p,
+            user=user_p + '\n\nPrevious passages invalid. Return exactly 3 rich Academic passages.',
+            model=model,
+            temperature=0.35,
+            timeout=240,
+        )
+        passages = raw_pass.get('passages') if isinstance(raw_pass, dict) else None
+    if not isinstance(passages, list) or len(passages) < 3:
+        raise ValueError('Reading 3 ta passage qaytarmadi')
+
+    data = {
+        'title': paper['title'],
+        'difficulty': paper['difficulty'],
+        'passages': passages,
+        'questions': paper['questions'],
+    }
+    data = _normalize_raw_test(data, difficulty=difficulty)
+    quality_errs = _validate_reading_quality(data)
+    if quality_errs:
+        passage_only = [e for e in quality_errs if e.startswith('Passage ')]
+        other = [e for e in quality_errs if not e.startswith('Passage ')]
+        if other:
+            raise ValueError('Reading sifati past: ' + '; '.join(other[:4]))
+        if passage_only:
+            raw_pass2 = _call_openai_json(
+                system=sys_p,
+                user=user_p + '\n\nPassages too short or missing A–G labels. Expand EACH to ≥700 words.\n- '
+                + '\n- '.join(passage_only),
+                model=model,
+                temperature=0.35,
+                timeout=240,
+            )
+            passages2 = raw_pass2.get('passages') if isinstance(raw_pass2, dict) else None
+            if isinstance(passages2, list) and len(passages2) >= 3:
+                data['passages'] = passages2
+                data = _normalize_raw_test(data, difficulty=difficulty)
+                quality_errs = _validate_reading_quality(data)
+        if quality_errs:
+            raise ValueError('Reading sifati past: ' + '; '.join(quality_errs[:4]))
+    return data
 
 
 def generate_reading_tests_with_openai(
@@ -258,7 +736,7 @@ def generate_reading_tests_with_openai(
 ) -> list[Test]:
     """
     OpenAI dan N ta Reading test yasab, inactive holatda DB ga yozadi.
-    Har bir test alohida API chaqiruv (sifat + token limitti uchun).
+    Two-pass: question paper → grounded passages (Tonacademy blueprint).
     """
     try:
         n = max(1, min(5, int(test_count)))
@@ -271,7 +749,8 @@ def generate_reading_tests_with_openai(
         if t in READING_GENERATE_TYPE_CODES
     ]
     if not types:
-        raise ValueError('Kamida bitta Reading savol turi tanlang.')
+        types = list(DEFAULT_SELECTED_TYPES)
+
     created: list[Test] = []
     for i in range(1, n + 1):
         raw = generate_one_reading_test_dict(
@@ -289,9 +768,8 @@ def generate_reading_tests_with_openai(
         )
         if not batch:
             raise ValueError(f'{i}-chi test saqlanmadi (passage/savol bo‘sh).')
-        # Tavsif: OpenAI ekanligini belgilash
         t = batch[0]
-        t.description = 'OpenAI generate (Reading). Tekshirib faollashtiring.'
+        t.description = 'OpenAI generate (Reading · Tonacademy blueprint). Tekshirib faollashtiring.'
         t.save(update_fields=['description'])
         created.append(t)
     return created

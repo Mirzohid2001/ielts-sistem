@@ -94,8 +94,13 @@ class ReadingOpenAIGenerateForm(forms.Form):
     question_types = forms.MultipleChoiceField(
         choices=READING_GENERATE_TYPES,
         initial=list(DEFAULT_SELECTED_TYPES),
-        label='Savol turlari',
-        help_text='Faqat Reading turlari. Belgilaganlaringizdan Cambridge uslubida taqsimlanadi.',
+        required=False,
+        label='Savol turlari (ixtiyoriy)',
+        help_text=(
+            'E’tibor: generatsiya doim Tonacademyuz Full Reading blueprint '
+            '(TFNG+notes 1–13, headings+Choose TWO+sentences 14–26, MCQ+YNNG+summary_box 27–40) bo‘yicha. '
+            'Bu maydon strukturani o‘zgartirmaydi.'
+        ),
         widget=forms.CheckboxSelectMultiple,
     )
     topic_hint = forms.CharField(
@@ -122,9 +127,8 @@ class ReadingOpenAIGenerateForm(forms.Form):
         self.fields['category'].queryset = Category.objects.filter(is_active=True).order_by('order', 'name')
 
     def clean_question_types(self):
-        types = self.cleaned_data.get('question_types') or []
-        if not types:
-            raise forms.ValidationError('Kamida bitta savol turini tanlang.')
+        # Blueprint fixed — bo‘sh bo‘lsa default
+        types = self.cleaned_data.get('question_types') or list(DEFAULT_SELECTED_TYPES)
         return types
 
 
