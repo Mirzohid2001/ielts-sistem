@@ -3106,13 +3106,19 @@
                                                 {% endif %}
 
                                             {% elif q.question_type == 'matching_headings' or q.question_type == 'matching_features' or q.question_type == 'matching_info' or q.question_type == 'matching_sentences' or q.question_type == 'classification' %}
-                                                {# Matching Information (paragraflar A–H): IELTS da tepada alohida "list of paragraphs" yo'q — matn/passage ko'rsatmasida A-H; faqat savollar + dropdown #}
-                                                {% if item.matching_ref_options and q.question_type != 'matching_info' %}
+                                                {# Reading matching_info: paragraflar A–H passage da — alohida list yo‘q.
+                                                   Listening map matching_info: SVG yo‘q bo‘lsa A–H legend kerak. #}
+                                                {% if item.matching_ref_options and q.question_type != 'matching_info' or item.matching_ref_options and q.question_type == 'matching_info' and test.test_type == 'listening' %}
                                                 <div class="matching-reference-box" aria-label="Tanlash uchun ro'yxat">
                                                     {% if q.question_type == 'matching_headings' %}
                                                     <div class="matching-ref-title">List of Headings</div>
                                                     {% for op in item.matching_ref_options %}
                                                     <div class="matching-ref-row"><span class="text-muted">{{ op.letter }}.</span> {% if op.text %}{{ op.text }}{% endif %}</div>
+                                                    {% endfor %}
+                                                    {% elif q.question_type == 'matching_info' and test.test_type == 'listening' %}
+                                                    <div class="matching-ref-title">Map labels (A–H)</div>
+                                                    {% for op in item.matching_ref_options %}
+                                                    <div class="matching-ref-row"><strong>{{ op.letter|upper }}.</strong> {% if op.text and op.text|upper != op.letter|upper %}{{ op.text }}{% endif %}</div>
                                                     {% endfor %}
                                                     {% else %}
                                                     <div class="matching-ref-title">{% if q.question_type == 'matching_features' %}List of people{% elif q.question_type == 'matching_sentences' %}Variantlar (sentence endings){% else %}Variantlar{% endif %}</div>

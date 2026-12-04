@@ -668,11 +668,31 @@ def _count_listening_mark_slots(questions: list) -> int:
     return slots
 
 
+def _question_blank_slots(q: dict) -> int:
+    answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
+    text = str(q.get('question_text') or '')
+    n_blank = len(re.findall(r'_{2,}|\[[^\]]+\]', text))
+    return max(len(answers), n_blank, 0)
+
+
+def _question_part_band(q: dict) -> int:
+    try:
+        order = int(q.get('order') or 0)
+    except (TypeError, ValueError):
+        order = 0
+    if order >= 1:
+        return _part_from_order(order)
+    try:
+        return max(1, min(4, int(q.get('part') or 1)))
+    except (TypeError, ValueError):
+        return 1
+
+
 def _validate_listening_quality(data: dict) -> list[str]:
-    """Tonacademyuz Full Test blueprint sifat tekshiruvi."""
+    """Tonacademyuz Full Test blueprint sifat tekshiruvi (struktura + script)."""
     errors: list[str] = []
     parts = data.get('parts') or []
-    questions = data.get('questions') or []
+    questions = [q for q in (data.get('questions') or []) if isinstance(q, dict)]
     part_nos = {int(p.get('part')) for p in parts if isinstance(p, dict) and str(p.get('part') or '').isdigit()}
     if len(part_nos) < 4:
         errors.append(f'4 ta part kerak (bor: {sorted(part_nos)})')
@@ -685,24 +705,92 @@ def _validate_listening_quality(data: dict) -> list[str]:
             pn = int(p.get('part') or 0)
         except (TypeError, ValueError):
             pn = 0
-        if chars < 400:
-            errors.append(f'Part {pn} script juda qisqa ({chars} belgi) — kamida ~400+')
+        if chars < 600:
+            errors.append(f'Part {pn} script juda qisqa ({chars} belgi) — kamida ~600+')
+        if len(segs) < 8:
+            errors.append(f'Part {pn} segmentlar kam ({len(segs)}) — kamida 8+')
     mark_slots = _count_listening_mark_slots(questions)
     if mark_slots < 35:
         errors.append(f'Ball slotlari kam: {mark_slots} (ideal 40; kamida 35)')
-    # Blueprint blocks
-    types = [str(q.get('question_type') or '').lower() for q in questions if isinstance(q, dict)]
-    if not any(t in ('notes_completion', 'table_completion') for t in types):
-        errors.append('Part1/4 form yoki notes_completion yo‘q')
-    if 'mcq' not in types:
-        errors.append('MCQ bloki yo‘q')
-    if not any(t.startswith('matching') for t in types):
-        errors.append('Map/matching bloki yo‘q (matching_info yoki matching_features)')
+
+    notes_types = ('notes_completion', 'table_completion', 'summary_completion')
+    p1_notes = [
+        q for q in questions
+        if str(q.get('question_type') or '').lower() in notes_types and _question_part_band(q) == 1
+    ]
+    p4_notes = [
+        q for q in questions
+        if str(q.get('question_type') or '').lower() in notes_types and _question_part_band(q) == 4
+    ]
+    if not p1_notes or max((_question_blank_slots(q) for q in p1_notes), default=0) < 8:
+        errors.append('Part1 form/notes 8–10 blank kerak (order 1–10)')
+    if not p4_notes or max((_question_blank_slots(q) for q in p4_notes), default=0) < 8:
+        errors.append('Part4 lecture notes 8–10 blank kerak (order 31–40)')
+
+    p2_mcq = [
+        q for q in questions
+        if str(q.get('question_type') or '').lower() == 'mcq'
+        and _question_part_band(q) == 2
+        and int(q.get('max_choices') or 1) < 2
+    ]
+    if len(p2_mcq) < 3:
+        errors.append(f'Part2 MCQ kam: {len(p2_mcq)} (kamida 3–4 ta, Questions 11–14)')
+
+    maps = [q for q in questions if str(q.get('question_type') or '').lower() == 'matching_info']
+    map_items = 0
+    for q in maps:
+        items = q.get('items') if isinstance(q.get('items'), list) else []
+        map_items = max(map_items, len(items))
+    if map_items < 5:
+        errors.append('Part2 map matching_info yo‘q yoki items < 5 (Questions 15–20)')
+
+    choose_two = False
+    for q in questions:
+        if str(q.get('question_type') or '').lower() != 'mcq':
+            continue
+        try:
+            mc = int(q.get('max_choices') or 1)
+        except (TypeError, ValueError):
+            mc = 1
+        answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
+        if mc >= 2 or len(answers) >= 2:
+            choose_two = True
+            break
+    if not choose_two:
+        errors.append('Part3 Choose TWO MCQ yo‘q (max_choices=2, options A–E)')
+
+    p3_mcq = [
+        q for q in questions
+        if str(q.get('question_type') or '').lower() == 'mcq'
+        and _question_part_band(q) == 3
+        and int(q.get('max_choices') or 1) < 2
+    ]
+    if len(p3_mcq) < 3:
+        errors.append(f'Part3 single MCQ kam: {len(p3_mcq)} (kamida 3–4 ta, Questions 23–26)')
+
+    feats = [
+        q for q in questions
+        if str(q.get('question_type') or '').lower() in ('matching_features', 'matching_headings', 'classification')
+        or (
+            str(q.get('question_type') or '').lower().startswith('matching')
+            and str(q.get('question_type') or '').lower() != 'matching_info'
+            and _question_part_band(q) == 3
+        )
+    ]
+    feat_items = 0
+    for q in feats:
+        items = q.get('items') if isinstance(q.get('items'), list) else []
+        feat_items = max(feat_items, len(items))
+    if feat_items < 3:
+        errors.append('Part3 matching_features yo‘q yoki items < 3 (Questions 27–30)')
+
+    covered = {_question_part_band(q) for q in questions}
+    if not {1, 2, 3, 4} <= covered:
+        errors.append(f'Savollar 4 partni qoplamagan (bor: {sorted(covered)})')
+
     mcq_n = 0
     mcq_bad = 0
     for q in questions:
-        if not isinstance(q, dict):
-            continue
         qt = str(q.get('question_type') or '').lower()
         if qt != 'mcq':
             continue
@@ -719,30 +807,28 @@ def _validate_listening_quality(data: dict) -> list[str]:
             mcq_bad += 1
     if mcq_n and mcq_bad:
         errors.append(f'{mcq_bad}/{mcq_n} ta MCQ da variant matnlari yetarli emas')
+
     for q in questions:
-        if not isinstance(q, dict):
-            continue
         qt = str(q.get('question_type') or '').lower()
         if not (qt.startswith('matching') or qt == 'classification'):
             continue
         items = q.get('items') if isinstance(q.get('items'), list) else []
         heads = q.get('headings') if isinstance(q.get('headings'), list) else []
-        if len(items) < 2 or len(heads) < 3 or not isinstance(q.get('matching_correct'), dict):
+        corr = q.get('matching_correct') if isinstance(q.get('matching_correct'), dict) else None
+        if len(items) < 2 or len(heads) < 3 or not corr:
             errors.append(f'{qt} uchun items+headings+matching_correct to‘liq emas (order={q.get("order")})')
             break
-    # form blanks: notes with many answers preferred
-    big_notes = False
-    for q in questions:
-        if not isinstance(q, dict):
-            continue
-        if str(q.get('question_type') or '').lower() not in ('notes_completion', 'table_completion', 'summary_completion'):
-            continue
-        answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
-        if len(answers) >= 8:
-            big_notes = True
+        missing = 0
+        for it in items:
+            if isinstance(it, dict):
+                key = str(it.get('id') if it.get('id') is not None else it.get('num') or '').strip()
+            else:
+                key = str(it).strip()
+            if key and key not in corr and key.lower() not in {str(k).lower() for k in corr}:
+                missing += 1
+        if missing:
+            errors.append(f'{qt} matching_correct to‘liq emas ({missing} item) order={q.get("order")}')
             break
-    if not big_notes:
-        errors.append('Kamida bitta 8–10 blankli form/notes bloki kerak (Tonacademyuz uslubi)')
     return errors
 
 
@@ -968,10 +1054,7 @@ def generate_one_listening_bundle(
                 data['parts'] = parts2
                 data = _normalize_listening_payload(data, difficulty=difficulty)
                 quality_errs = _validate_listening_quality(data)
-        if quality_errs and any(e.startswith('Part ') for e in quality_errs):
-            # Script hali qisqa — soft continue (TTS baribir ishlaydi), lekin ogohlantirishli
-            pass
-        elif quality_errs:
+        if quality_errs:
             raise ValueError('Listening sifati past: ' + '; '.join(quality_errs[:4]))
 
     fields_list = _usable_questions(

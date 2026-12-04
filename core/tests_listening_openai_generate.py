@@ -307,6 +307,31 @@ class ListeningOpenAIUnitTests(TestCase):
         errs = _validate_listening_quality(data)
         self.assertTrue(any('MCQ' in e for e in errs))
 
+    def test_validate_flags_missing_map_and_choose_two(self):
+        data = _normalize_listening_payload(_sample_listening_payload(), difficulty='medium')
+        data['questions'] = [
+            q for q in data['questions']
+            if q['question_type'] not in ('matching_info',)
+            and not (q['question_type'] == 'mcq' and int(q.get('max_choices') or 1) >= 2)
+        ]
+        errs = _validate_listening_quality(data)
+        self.assertTrue(any('matching_info' in e or 'map' in e.lower() for e in errs))
+        self.assertTrue(any('Choose TWO' in e for e in errs))
+
+    def test_validate_flags_short_script_parts(self):
+        data = _normalize_listening_payload(_sample_listening_payload(), difficulty='medium')
+        data['parts'] = [
+            {'part': i, 'segments': [{'voice': 'alloy', 'text': 'Too short.'}]}
+            for i in range(1, 5)
+        ]
+        errs = _validate_listening_quality(data)
+        self.assertTrue(any(e.startswith('Part ') and 'qisqa' in e for e in errs))
+        self.assertTrue(any('segment' in e.lower() for e in errs))
+
+    def test_blueprint_sample_passes_quality(self):
+        data = _normalize_listening_payload(_sample_listening_payload(), difficulty='medium')
+        self.assertEqual(_validate_listening_quality(data), [])
+
     def test_count_mark_slots_multi_blank_and_matching(self):
         from core.services.listening_openai_generate import _count_listening_mark_slots
         qs = [
@@ -509,6 +534,7 @@ class ListeningOpenAIDeepTests(TestCase):
         self.assertContains(resp, 'listening-layout')
         self.assertContains(resp, 'audio/mpeg')
         self.assertContains(resp, 'Part 1')
+        self.assertContains(resp, 'Map labels')
         pgs = resp.context['part_groups']
         self.assertGreaterEqual(len(pgs), 2)
         # Listen From Here / part audio_start_time
