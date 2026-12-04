@@ -153,8 +153,13 @@ class ListeningOpenAIGenerateForm(forms.Form):
     question_types = forms.MultipleChoiceField(
         choices=LISTENING_GENERATE_TYPES,
         initial=list(DEFAULT_LISTENING_TYPES),
-        label='Savol turlari',
-        help_text='Listening turlari. Notes/form, MCQ, matching va hokazo.',
+        required=False,
+        label='Savol turlari (ixtiyoriy)',
+        help_text=(
+            'E’tibor: generatsiya doim Tonacademyuz Full Listening blueprint '
+            '(form 1–10, MCQ+map 11–20, Choose TWO+MCQ+matching 21–30, notes 31–40) bo‘yicha. '
+            'Bu maydon strukturani o‘zgartirmaydi.'
+        ),
         widget=forms.CheckboxSelectMultiple,
     )
     topic_hint = forms.CharField(
@@ -187,9 +192,8 @@ class ListeningOpenAIGenerateForm(forms.Form):
         self.fields['category'].queryset = Category.objects.filter(is_active=True).order_by('order', 'name')
 
     def clean_question_types(self):
-        types = self.cleaned_data.get('question_types') or []
-        if not types:
-            raise forms.ValidationError('Kamida bitta savol turini tanlang.')
+        # Blueprint fixed — bo‘sh bo‘lsa default
+        types = self.cleaned_data.get('question_types') or list(DEFAULT_LISTENING_TYPES)
         return types
 
 

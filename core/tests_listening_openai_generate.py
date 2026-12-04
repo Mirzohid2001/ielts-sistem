@@ -28,79 +28,208 @@ User = get_user_model()
 # Minimal fake mp3 header-ish bytes
 FAKE_MP3 = b'\xff\xfb\x90\x00' + b'\x00' * 200
 
+_RICH_LINE = (
+    'The centre opens early each weekday and staff guide visitors carefully through '
+    'the booking process while explaining every option in clear simple English. '
+)
 
-def _sample_listening_payload(**overrides):
+
+def _mcq(order: int, stem: str, correct: str = 'b', *, max_choices: int = 1, n_opts: int = 3):
+    letters = 'abcde'[: max(3, n_opts)]
+    opts = [{'letter': L, 'text': f'Option {L.upper()} for Q{order} detail'} for L in letters]
+    row = {
+        'order': order,
+        'part': 2 if order <= 20 else 3,
+        'group_title': f'Questions {order}' if max_choices < 2 else 'Questions 21-22',
+        'instruction': (
+            'Choose TWO letters, A-E.' if max_choices >= 2 else 'Choose the correct letter, A, B or C.'
+        ),
+        'question_type': 'mcq',
+        'question_text': stem,
+        'options': opts[:n_opts] if max_choices < 2 else opts[:5],
+        'correct_answer': correct,
+    }
+    if max_choices >= 2:
+        row['max_choices'] = 2
+        row['correct_answers'] = ['b', 'c']
+        row['correct_answer'] = 'b,c'
+        row['options'] = [
+            {'letter': L, 'text': f'Feature {L.upper()} about the research project'} for L in 'abcde'
+        ]
+    return row
+
+
+def _sample_rich_parts():
+    """Har part ≥400 belgi — paper/script validation uchun."""
+    parts = []
+    voices = [
+        [('alloy', 'You will hear a conversation about a community booking.'),
+         ('nova', 'Hello, I would like to reserve a place for the weekend course.'),
+         ('onyx', 'Certainly. Your surname is Parker and the course code is twelve.')],
+        [('fable', 'Welcome to Willow Farm. The main barn is letter A on your map.')],
+        [('nova', 'I think the survey shows a clear trend in city centres.'),
+         ('echo', 'Yes, especially when comparing urban and rural samples.')],
+        [('onyx', 'Today we examine glacial retreat and its effects on river systems.')],
+    ]
+    for i, segs in enumerate(voices, start=1):
+        expanded = []
+        for voice, text in segs:
+            expanded.append({
+                'voice': voice,
+                'text': (text + ' ' + _RICH_LINE * 3).strip(),
+                'pause_after': 0.4,
+            })
+        # padding segments so char count >> 400
+        for j in range(10):
+            expanded.append({
+                'voice': segs[j % len(segs)][0],
+                'text': f'{_RICH_LINE} Detail point {j + 1} for part {i}.',
+                'pause_after': 0.3,
+            })
+        parts.append({'part': i, 'title': f'Section {i}', 'segments': expanded})
+    return parts
+
+
+def _sample_blueprint_paper(**overrides):
+    """Tonacademy Full Test layout — paper quality gate uchun."""
+    form_lines = [
+        'Riverside Community Centre — Booking Form',
+        'Example: Day of visit — Saturday',
+        'Personal details',
+        '1 Surname ___',
+        '2 First name ___',
+        '3 Address: ___ Street',
+        '4 Postcode ___',
+        '5 Telephone ___',
+        'Course details',
+        '6 Course name ___',
+        '7 Start date ___',
+        '8 Length of course: ___ weeks',
+        'Additional information',
+        '9 Dietary needs ___',
+        '10 How did you hear? ___',
+    ]
+    notes_lines = [
+        'Glacial Landscapes — Lecture Notes',
+        'Formation',
+        '• Ice moves by ___',
+        '• Debris left as ___',
+        'Erosion',
+        '• Deep valleys called ___',
+        '• Sharp ridges known as ___',
+        '• Lakes formed in ___',
+        'Impacts',
+        '• Rivers change ___',
+        '• Soil becomes more ___',
+        '• Tourism needs careful ___',
+        '• Local farms lose ___',
+        '• Scientists measure annual ___',
+    ]
+    questions = [
+        {
+            'order': 1, 'part': 1, 'group_title': 'Questions 1-10',
+            'instruction': 'Complete the form below. Write ONE WORD AND/OR A NUMBER for each answer.',
+            'question_type': 'notes_completion',
+            'question_text': '\n'.join(form_lines),
+            'correct_answers': [
+                'Parker', 'Helen', 'Bridge', 'AB12', '07700',
+                'pottery', '14|14th|fourteenth', 'six|6', 'vegetarian', 'leaflet',
+            ],
+            'audio_timestamp': 8.0,
+        },
+        _mcq(11, 'The farm shop sells mainly?', 'b'),
+        _mcq(12, 'Visitors should park near the?', 'a'),
+        _mcq(13, 'The guided walk lasts?', 'c'),
+        _mcq(14, 'Children under 5 are?', 'b'),
+        {
+            'order': 15, 'part': 2, 'group_title': 'Questions 15-20',
+            'instruction': 'Label the map below. Choose the correct letter, A-H, for each answer.',
+            'question_type': 'matching_info',
+            'question_text': 'The map shows Willow Farm. Letters A–H mark buildings and paths.',
+            'items': [
+                {'id': str(n), 'text': name}
+                for n, name in enumerate(
+                    ['Main barn', 'Cafe', 'Pond', 'Car park', 'Orchard', 'Gift shop'], start=15
+                )
+            ],
+            'headings': [{'id': L, 'text': L.upper()} for L in 'abcdefgh'],
+            'matching_correct': {
+                '15': 'a', '16': 'c', '17': 'd', '18': 'b', '19': 'e', '20': 'f',
+            },
+        },
+        _mcq(21, 'Which TWO findings surprised the team?', 'b', max_choices=2, n_opts=5),
+        _mcq(23, 'The sample size was?', 'a'),
+        _mcq(24, 'They collected data using?', 'b'),
+        _mcq(25, 'The main limitation was?', 'c'),
+        _mcq(26, 'Next year they will study?', 'a'),
+        {
+            'order': 27, 'part': 3, 'group_title': 'Questions 27-30',
+            'instruction': 'What comment does each speaker make? Choose the correct letter, A-F.',
+            'question_type': 'matching_features',
+            'question_text': 'Match each speaker comment.',
+            'items': [
+                {'id': '27', 'text': 'Speaker A view'},
+                {'id': '28', 'text': 'Speaker B view'},
+                {'id': '29', 'text': 'Speaker C view'},
+                {'id': '30', 'text': 'Speaker D view'},
+            ],
+            'headings': [
+                {'id': L, 'text': f'Comment {L.upper()} about methods'} for L in 'abcdef'
+            ],
+            'matching_correct': {'27': 'a', '28': 'b', '29': 'c', '30': 'd'},
+        },
+        {
+            'order': 31, 'part': 4, 'group_title': 'Questions 31-40',
+            'instruction': 'Complete the notes below. Write ONE WORD ONLY for each answer.',
+            'question_type': 'notes_completion',
+            'question_text': '\n'.join(notes_lines),
+            'correct_answers': [
+                'creep', 'moraine', 'glens', 'aretes', 'cirques',
+                'course', 'acidic', 'management', 'land', 'retreat',
+            ],
+        },
+    ]
     data = {
         'title': 'AI Hotel Listening',
         'difficulty': 'medium',
-        'parts': [
-            {
-                'part': 1,
-                'title': 'Section 1',
-                'segments': [
-                    {'voice': 'alloy', 'role': 'narrator', 'text': 'You will hear a conversation.', 'pause_after': 0.8},
-                    {'voice': 'nova', 'role': 'woman', 'text': 'Good morning, I need a room for two nights.', 'pause_after': 0.4},
-                    {'voice': 'onyx', 'role': 'man', 'text': 'Certainly. May I have your name? It is Parker.', 'pause_after': 0.4},
-                ],
-            },
-            {
-                'part': 2,
-                'segments': [
-                    {'voice': 'fable', 'text': 'Welcome to the campus tour. The library opens at nine.', 'pause_after': 0.5},
-                ],
-            },
-            {
-                'part': 3,
-                'segments': [
-                    {'voice': 'nova', 'text': 'I think the study shows a clear trend.', 'pause_after': 0.3},
-                    {'voice': 'echo', 'text': 'Yes, especially in urban areas.', 'pause_after': 0.3},
-                ],
-            },
-            {
-                'part': 4,
-                'segments': [
-                    {'voice': 'onyx', 'text': 'Today we examine glacial retreat and its effects on rivers.', 'pause_after': 0.5},
-                ],
-            },
-        ],
-        'questions': [
-            {
-                'order': 1, 'part': 1, 'group_title': 'Questions 1-2',
-                'instruction': 'ONE WORD AND/OR A NUMBER',
-                'question_type': 'notes_completion',
-                'question_text': 'Name: ___',
-                'correct_answers': ['Parker'],
-                'audio_timestamp': 8.0,
-            },
-            {
-                'order': 2, 'part': 1, 'group_title': 'Questions 1-2',
-                'question_type': 'notes_completion',
-                'question_text': 'Nights: ___',
-                'correct_answers': ['two'],
-            },
-            {
-                'order': 11, 'part': 2, 'group_title': 'Questions 11',
-                'question_type': 'mcq',
-                'question_text': 'Library opens at?',
-                'options': ['A) 8', 'B) 9', 'C) 10'],
-                'correct_answer': 'b',
-            },
-            {
-                'order': 21, 'part': 3, 'group_title': 'Questions 21',
-                'question_type': 'short_answer',
-                'question_text': 'Where is the trend strongest?',
-                'correct_answers': ['urban areas'],
-            },
-            {
-                'order': 31, 'part': 4, 'group_title': 'Questions 31',
-                'question_type': 'fill_blank',
-                'question_text': 'Topic: glacial ___',
-                'correct_answers': ['retreat'],
-            },
-        ],
+        'questions': questions,
     }
     data.update(overrides)
     return data
+
+
+def _sample_listening_payload(**overrides):
+    """Normalize/TTS unit-testlari + two-pass generate mocklari uchun to‘liq payload."""
+    paper = _sample_blueprint_paper(**{
+        k: v for k, v in overrides.items() if k != 'parts'
+    })
+    data = {
+        'title': paper['title'],
+        'difficulty': paper.get('difficulty', 'medium'),
+        'parts': overrides.get('parts') or _sample_rich_parts(),
+        'questions': paper['questions'],
+    }
+    # title/difficulty overrides already in paper; allow full replace
+    for k, v in overrides.items():
+        if k != 'parts':
+            data[k] = v
+    if 'parts' in overrides:
+        data['parts'] = overrides['parts']
+    return data
+
+
+def _two_pass_side_effect(paper=None, parts=None):
+    """generate_one_listening_bundle: 1) questions JSON, 2+) script parts."""
+    paper_payload = paper if paper is not None else _sample_blueprint_paper()
+    script_parts = parts if parts is not None else _sample_rich_parts()
+
+    def _fn(*args, **kwargs):
+        user = kwargs.get('user') or ''
+        if 'Write the 4-part audio script' in user or 'QUESTION PAPER JSON' in user:
+            return {'parts': script_parts}
+        return dict(paper_payload)
+
+    return _fn
 
 
 class ListeningOpenAIUnitTests(TestCase):
@@ -238,7 +367,7 @@ class ListeningOpenAIUnitTests(TestCase):
     @patch('core.services.listening_openai_generate.synthesize_listening_audio')
     @patch('core.services.listening_openai_generate._call_openai_json')
     def test_generate_bundle_with_mocked_tts(self, mock_json, mock_tts):
-        mock_json.return_value = _sample_listening_payload()
+        mock_json.side_effect = _two_pass_side_effect()
         mock_tts.return_value = (FAKE_MP3, {1: 0.0, 2: 40.0, 3: 80.0, 4: 120.0}, 160.0)
         bundle = generate_one_listening_bundle(
             difficulty='medium',
@@ -246,14 +375,15 @@ class ListeningOpenAIUnitTests(TestCase):
             with_audio=True,
         )
         self.assertTrue(bundle['audio_bytes'])
-        self.assertGreaterEqual(len(bundle['question_fields']), 4)
+        self.assertGreaterEqual(len(bundle['question_fields']), 10)
         parts = {f['options_json']['part'] for f in bundle['question_fields']}
-        self.assertTrue(parts >= {1, 2, 3, 4} or 4 in parts or 1 in parts)
+        self.assertTrue({1, 2, 3, 4} <= parts)
+        self.assertGreaterEqual(mock_json.call_count, 2)
 
     @patch('core.services.listening_openai_generate.synthesize_listening_audio')
     @patch('core.services.listening_openai_generate._call_openai_json')
     def test_persist_creates_listening_with_audio(self, mock_json, mock_tts):
-        mock_json.return_value = _sample_listening_payload()
+        mock_json.side_effect = _two_pass_side_effect()
         mock_tts.return_value = (FAKE_MP3, {1: 0.0, 2: 30.0, 3: 60.0, 4: 90.0}, 120.0)
         cat = Category.objects.create(name='L Gen', slug='l-gen')
         created = generate_listening_tests_with_openai(
@@ -269,7 +399,7 @@ class ListeningOpenAIUnitTests(TestCase):
         self.assertFalse(t.is_active)
         self.assertTrue(t.title.startswith('L — '))
         self.assertTrue(bool(t.audio_file))
-        self.assertGreaterEqual(t.questions.count(), 4)
+        self.assertGreaterEqual(t.questions.count(), 10)
         q1 = Question.objects.get(test=t, order=1)
         self.assertEqual(q1.question_type, 'notes_completion')
         self.assertEqual(q1.options_json.get('part'), 1)
@@ -280,7 +410,7 @@ class ListeningOpenAIUnitTests(TestCase):
 
     @patch('core.services.listening_openai_generate._call_openai_json')
     def test_without_audio_skips_tts(self, mock_json):
-        mock_json.return_value = _sample_listening_payload()
+        mock_json.side_effect = _two_pass_side_effect()
         cat = Category.objects.create(name='L NoAudio', slug='l-no-audio')
         created = generate_listening_tests_with_openai(
             category=cat,
@@ -313,7 +443,7 @@ class ListeningOpenAIUnitTests(TestCase):
 
     @patch('core.services.listening_openai_generate._call_openai_json')
     def test_test_count_clamped_to_3(self, mock_json):
-        mock_json.return_value = _sample_listening_payload()
+        mock_json.side_effect = _two_pass_side_effect()
         cat = Category.objects.create(name='L Clamp', slug='l-clamp')
         created = generate_listening_tests_with_openai(
             category=cat,
@@ -322,19 +452,24 @@ class ListeningOpenAIUnitTests(TestCase):
             with_audio=False,
         )
         self.assertEqual(len(created), 3)
-        # Har bir test: asosiy + ixtiyoriy quality-repair chaqiruvi
-        self.assertGreaterEqual(mock_json.call_count, 3)
-        self.assertLessEqual(mock_json.call_count, 6)
+        # Har bir test: paper + script (kamida 2); repair bo‘lmasa 6
+        self.assertGreaterEqual(mock_json.call_count, 6)
+        self.assertLessEqual(mock_json.call_count, 18)
 
     @patch('core.services.listening_openai_generate.synthesize_listening_audio')
     @patch('core.services.listening_openai_generate._call_openai_json')
     def test_second_failure_keeps_first(self, mock_json, mock_tts):
-        # 1-test: draft + repair; 2-test: asosiy chaqiruvda xato
-        mock_json.side_effect = [
-            _sample_listening_payload(title='First L'),
-            _sample_listening_payload(title='First L repair'),
-            ValueError('boom'),
-        ]
+        # 1-test: paper + script; 2-test: paper chaqiruvida xato
+        good = _two_pass_side_effect(paper=_sample_blueprint_paper(title='First L'))
+        calls = {'n': 0}
+
+        def _side(*args, **kwargs):
+            calls['n'] += 1
+            if calls['n'] <= 2:
+                return good(*args, **kwargs)
+            raise ValueError('boom')
+
+        mock_json.side_effect = _side
         mock_tts.return_value = (FAKE_MP3, {1: 0.0}, 10.0)
         cat = Category.objects.create(name='L Partial', slug='l-partial')
         before = Test.objects.count()
@@ -353,7 +488,7 @@ class ListeningOpenAIDeepTests(TestCase):
     @patch('core.services.listening_openai_generate.synthesize_listening_audio')
     @patch('core.services.listening_openai_generate._call_openai_json')
     def test_take_page_has_audio_and_parts(self, mock_json, mock_tts):
-        mock_json.return_value = _sample_listening_payload()
+        mock_json.side_effect = _two_pass_side_effect()
         mock_tts.return_value = (FAKE_MP3, {1: 0.0, 2: 25.0, 3: 50.0, 4: 75.0}, 100.0)
         user = User.objects.create_user('l-reader', password='Pass12345!')
         access, _ = UserModuleAccess.objects.get_or_create(user=user)
@@ -384,16 +519,7 @@ class ListeningOpenAIDeepTests(TestCase):
     @patch('core.services.listening_openai_generate.synthesize_listening_audio')
     @patch('core.services.listening_openai_generate._call_openai_json')
     def test_matching_features_persists_and_scores(self, mock_json, mock_tts):
-        payload = _sample_listening_payload()
-        payload['questions'].append({
-            'order': 22, 'part': 3, 'group_title': 'Questions 22-23',
-            'question_type': 'matching_features',
-            'question_text': 'Match the speaker',
-            'items': [{'id': '22', 'text': 'Speaker A view'}, {'id': '23', 'text': 'Speaker B view'}],
-            'headings': [{'id': 'a', 'text': 'Optimistic'}, {'id': 'b', 'text': 'Cautious'}],
-            'matching_correct': {'22': 'a', '23': 'b'},
-        })
-        mock_json.return_value = payload
+        mock_json.side_effect = _two_pass_side_effect()
         mock_tts.return_value = (FAKE_MP3, {1: 0.0, 2: 20.0, 3: 40.0, 4: 60.0}, 80.0)
         cat = Category.objects.create(name='L Match', slug='l-match')
         t = generate_listening_tests_with_openai(
@@ -401,26 +527,27 @@ class ListeningOpenAIDeepTests(TestCase):
             question_types=['matching_features', 'notes_completion', 'mcq', 'short_answer', 'fill_blank'],
             with_audio=True,
         )[0]
-        q = Question.objects.get(test=t, order=22)
+        q = Question.objects.get(test=t, order=27)
         self.assertEqual(q.question_type, 'matching_features')
-        self.assertEqual(q.options_json['items'][0]['num'], 22)
+        self.assertEqual(q.options_json['items'][0]['num'], 27)
         self.assertEqual(q.options_json['options'][0]['letter'], 'a')
         self.assertIsInstance(q.correct_answer_json, dict)
-        self.assertTrue(q.check_user_answer('{"22":"a","23":"b"}'))
+        self.assertTrue(q.check_user_answer('{"27":"a","28":"b","29":"c","30":"d"}'))
 
 
 class ListeningOpenAIFormTests(TestCase):
     def setUp(self):
         self.cat = Category.objects.create(name='LF', slug='lf-cat', is_active=True)
 
-    def test_requires_types(self):
+    def test_empty_types_defaults_to_blueprint(self):
         form = ListeningOpenAIGenerateForm(data={
             'category': self.cat.pk,
             'difficulty': 'medium',
             'test_count': 1,
             'question_types': [],
         })
-        self.assertFalse(form.is_valid())
+        self.assertTrue(form.is_valid())
+        self.assertEqual(form.cleaned_data['question_types'], list(DEFAULT_LISTENING_TYPES))
 
     def test_valid(self):
         form = ListeningOpenAIGenerateForm(data={

@@ -85,13 +85,13 @@
   <div class="rpi-steps">
     <div class="rpi-step">
       <span>1</span>
-      <strong>Tanlash</strong>
-      <small>Turlar, qiyinlik, soni</small>
+      <strong>Savol qog‘ozi</strong>
+      <small>40 ball · Full Test blueprint</small>
     </div>
     <div class="rpi-step">
       <span>2</span>
-      <strong>GPT + TTS</strong>
-      <small>Script → ovozlar → MP3</small>
+      <strong>Script + TTS</strong>
+      <small>4 part → ovozlar → MP3</small>
     </div>
     <div class="rpi-step">
       <span>3</span>
@@ -148,7 +148,11 @@
     </div>
 
     <div class="rpi-card">
-      <h2>Savol turlari</h2>
+      <h2>Blueprint (o‘zgarmaydi)</h2>
+      <p class="help" style="margin:0 0 12px;">
+        Form 1–10 · MCQ+map 11–20 · Choose TWO+MCQ+matching 21–30 · Notes 31–40.
+        Quyidagi checkboxlar faqat eslatma — struktura doim shu blueprint.
+      </p>
       <div class="rpi-row{% if form.question_types.errors %} errors{% endif %}">
         {{ form.question_types.errors }}
         <div class="rpi-types">{{ form.question_types }}</div>
@@ -157,9 +161,9 @@
     </div>
 
     <p class="rpi-note">
-      <strong>OPENAI_API_KEY</strong> kerak. TTS model: <code>OPENAI_TTS_MODEL</code> (default <code>tts-1-hd</code>).
-      Serverda <code>ffmpeg</code> bo‘lsa audio sifatliroq birlashtiriladi.
-      1 ta to‘liq test 2–6 daqiqa va kredit sarflashi mumkin.
+      <strong>OPENAI_API_KEY</strong> kerak. Model: <code>OPENAI_LISTENING_MODEL</code> / <code>OPENAI_MODEL</code> (default <code>gpt-4o</code>).
+      TTS: <code>OPENAI_TTS_MODEL</code> (default <code>tts-1-hd</code>). Serverda <code>ffmpeg</code> bo‘lsa audio sifatliroq.
+      1 ta to‘liq test 5–12 daqiqa va kredit sarflashi mumkin (two-pass: paper → script → TTS).
     </p>
 
     <div class="rpi-actions">
@@ -168,7 +172,7 @@
       <a href="{% url 'admin:core_test_generate_reading_openai' %}" class="button">Reading (OpenAI)</a>
     </div>
     <div class="rpi-wait" id="log-wait">
-      GPT script + TTS ketmoqda — 2–6 daqiqa kutishingiz mumkin. Sahifani yopmang.
+      Savol qog‘ozi → script → TTS ketmoqda — 5–12 daqiqa kutishingiz mumkin. Sahifani yopmang.
     </div>
   </form>
 </div>

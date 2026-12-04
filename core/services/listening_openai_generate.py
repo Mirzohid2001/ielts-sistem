@@ -36,20 +36,29 @@ LISTENING_GENERATE_TYPES: list[tuple[str, str]] = [
 ]
 LISTENING_GENERATE_TYPE_CODES = {c for c, _ in LISTENING_GENERATE_TYPES}
 
-# Tonacademyuz Full Listening blueprint (form + MCQ + map + choose-two + matching + notes)
+# Tonacademyuz Full Listening blueprint — admin tip tanlovi strukturani buzmasin
 DEFAULT_LISTENING_TYPES = (
     'notes_completion',
     'mcq',
     'matching_info',
     'matching_features',
-    'list_selection',
 )
+BLUEPRINT_LISTENING_TYPES = DEFAULT_LISTENING_TYPES
 
 
 def _tts_model() -> str:
     return (
         os.environ.get('OPENAI_TTS_MODEL', '').strip()
         or 'tts-1-hd'
+    )
+
+
+def _listening_chat_model() -> str:
+    """Listening paper+script: mini odatda sifatsiz — default gpt-4o."""
+    return (
+        os.environ.get('OPENAI_LISTENING_MODEL', '').strip()
+        or os.environ.get('OPENAI_MODEL', '').strip()
+        or 'gpt-4o'
     )
 
 
@@ -245,122 +254,170 @@ def _concat_mp3_files(paths: list[Path], dest: Path) -> None:
             out.write(p.read_bytes())
 
 
-def _build_listening_prompt(
+def _build_listening_questions_prompt(
     *,
     difficulty: str,
-    question_types: list[str],
     topic_hint: str = '',
     index: int = 1,
     total: int = 1,
 ) -> tuple[str, str]:
-    types_csv = ', '.join(question_types)
+    """Bosqich 1: faqat savol qog‘ozi (Tonacademyuz Full Test 1 layout)."""
     topic_line = (topic_hint or '').strip() or (
-        'Part1 community course booking; Part2 community farm volunteers; '
-        'Part3 student research discussion; Part4 academic lecture (history/science)'
+        'fresh original topics: community booking; local farm/volunteer talk; '
+        'campus research discussion; academic lecture (history or science)'
     )
     system = (
-        'You write ORIGINAL IELTS Academic Listening tests for Tonacademyuz computer-delivered practice. '
-        'Clone the PAPER LAYOUT of Cambridge CD Listening / Tonacademyuz Full Listening Test '
-        '(4 parts, 40 marks, form + MCQ + map labels + choose-two + matching + lecture notes). '
-        'Return ONLY valid JSON. Natural spoken English; answers clearly stated in the script; no stage directions.'
+        'You are a Cambridge IELTS Academic Listening item writer for Tonacademyuz CD exams. '
+        'Return ONLY valid JSON with keys title, difficulty, questions (no audio parts yet). '
+        'Clone the PAPER LAYOUT of Tonacademyuz_IELTS_Listening_Full_Test_1.html exactly in structure. '
+        'Invent original content — do not copy published Cambridge scripts.'
     )
-    user = f"""Create ONE complete original IELTS Academic Listening test (test {index} of {total}).
+    user = f"""Create the QUESTION PAPER only for Listening test {index} of {total}.
 
 Difficulty: {difficulty}
-Allowed question_type values ONLY: {types_csv}
-Topic focus (invent fresh content, do NOT copy a published Cambridge paper): {topic_line}
+Topic focus: {topic_line}
 
-FIXED BLUEPRINT — produce exactly this paper structure (40 marks total). Prefer FEWER DB rows with multi-blank / multi-item blocks (like Tonacademyuz HTML), not 40 tiny rows:
-
-PART 1 (conversation, 2 voices) — marks 1–10
-- ONE notes_completion row, order=1, part=1, group_title="Questions 1-10"
-- instruction: "Complete the form below. Write ONE WORD AND/OR A NUMBER for each answer."
-- question_text = realistic form with title + sections (Personal details / Course details / Additional information) and exactly 10 ___ blanks
-- Include an Example line (filled, not a blank) like real IELTS forms
-- correct_answers: 10 strings; use alternatives with | when needed (e.g. "harbour|harbor", "14|14th|fourteenth")
-
-PART 2 (monologue) — marks 11–20
-A) FOUR mcq rows, orders 11–14, part=2, group_title="Questions 11-14"
-   - instruction: "Choose the correct letter, A, B or C."
-   - EACH must have options:[{{letter,text}}×3] with FULL option wording
-   - correct_answer: "a"|"b"|"c"
-B) ONE matching_info row, order=15, part=2, group_title="Questions 15-20"
-   - instruction: "Label the map below. Choose the correct letter, A-H, for each answer."
-   - question_text: short map context (place names / what A–H mark); no need for real SVG
-   - items: 6 places with id "15".."20"
-   - headings: A–H location labels (8 choices)
-   - matching_correct: {{"15":"d","16":"g",...}}
-
-PART 3 (2–3 speakers) — marks 21–30
-A) ONE mcq row, order=21, part=3, group_title="Questions 21-22", max_choices=2
-   - instruction: "Choose TWO letters, A-E. ..."
-   - options A–E with full texts; correct_answers: ["b","c"] (two letters)
-B) FOUR mcq rows, orders 23–26, part=3, group_title="Questions 23-26"
-   - standard A/B/C MCQ with full options
-C) ONE matching_features row, order=27, part=3, group_title="Questions 27-30"
-   - instruction like: "What comment… Choose FOUR answers from the box… A-F"
-   - items ids "27".."30"; headings A–F comments; matching_correct map
-
-PART 4 (lecture) — marks 31–40
-- ONE notes_completion row, order=31, part=4, group_title="Questions 31-40"
-- instruction: "Complete the notes below. Write ONE WORD ONLY for each answer."
-- question_text = lecture notes with headings + bullets and exactly 10 ___ blanks
-- correct_answers: 10 one-word answers (alternatives with | OK)
-
-AUDIO parts[] — exactly 4 parts with rich speakable segments (not stubs):
-- Part1 dialogue; Part2 monologue + short narrator; Part3 discussion; Part4 lecture
-- voice ∈ alloy,echo,fable,onyx,nova,shimmer; different speakers ⇒ different voices
-- segments ≤350 chars; pause_after 0.25–2.5; ~2–3s between parts
-- Each part needs enough talk for its 10 marks (~12–25 spoken segments / part)
-
-JSON shape example (shortened — your output must be COMPLETE for all blocks above):
+Return JSON:
 {{
-  "title": "Community Course and Farm Volunteers",
+  "title": "short original title",
   "difficulty": "{difficulty}",
-  "parts": [{{"part": 1, "title": "Booking a community course", "segments": [{{"voice":"alloy","role":"narrator","text":"You will hear a conversation…","pause_after":1.2}}]}}],
-  "questions": [
+  "questions": [ /* blocks below — COMPLETE */ ]
+}}
+
+MANDATORY BLOCKS (40 marks). Prefer multi-blank / multi-item rows like the HTML (not 40 tiny rows):
+
+1) Part1 form — ONE notes_completion, order=1, part=1, group_title="Questions 1-10"
+   instruction: "Complete the form below. Write ONE WORD AND/OR A NUMBER for each answer."
+   question_text MUST look like a real form:
+   - centred/title line (organisation + form name)
+   - "Example" filled line (NOT a blank)
+   - section headings (Personal details / Course details / Additional information)
+   - exactly 10 ___ blanks on separate labeled rows / bullet lines
+   correct_answers: 10 values; use | for alternatives (harbour|harbor, 14|14th|fourteenth)
+
+2) Part2 MCQ — FOUR mcq, orders 11,12,13,14, part=2, group_title="Questions 11-14"
+   instruction: "Choose the correct letter, A, B or C."
+   Each: full stem + options:[{{"letter":"a","text":"..."}},{{"letter":"b","text":"..."}},{{"letter":"c","text":"..."}}]
+   correct_answer: "a"|"b"|"c"
+   Optional shared block_title in question_text first line for context.
+
+3) Part2 map — ONE matching_info, order=15, part=2, group_title="Questions 15-20"
+   instruction: "Label the map below. Choose the correct letter, A-H, for each answer."
+   question_text: 2–4 sentences describing the map scene (farm/campus/museum) and that letters A–H mark locations.
+   items: six {{"id":"15".."20","text":"place name"}}
+   headings: eight {{"id":"a".."h","text":"A"}} … "H" (letter labels)
+   matching_correct: map id→letter for all six
+
+4) Part3 choose-two — ONE mcq, order=21, part=3, group_title="Questions 21-22", max_choices=2
+   instruction: "Choose TWO letters, A-E." + one sentence stem
+   options A–E full texts; correct_answers: two letters e.g. ["b","c"]
+
+5) Part3 MCQ — FOUR mcq, orders 23–26, part=3, group_title="Questions 23-26"
+   same A/B/C rules as (2)
+
+6) Part3 matching — ONE matching_features, order=27, part=3, group_title="Questions 27-30"
+   instruction: "What comment… Choose FOUR answers from the box and select the correct letter, A-F, next to Questions 27-30."
+   items ids 27–30; headings A–F with full comment sentences; matching_correct complete
+
+7) Part4 notes — ONE notes_completion, order=31, part=4, group_title="Questions 31-40"
+   instruction: "Complete the notes below. Write ONE WORD ONLY for each answer."
+   question_text: lecture notes with title + h5-style section headings + bullets; exactly 10 ___ blanks
+   correct_answers: 10 ONE-WORD answers ( | alternatives OK)
+
+STRICT: only these question_types: notes_completion, mcq, matching_info, matching_features.
+Every MCQ must include full option texts. correct_answers length = number of ___.
+"""
+    return system, user
+
+
+def _build_listening_script_prompt(
+    *,
+    difficulty: str,
+    paper: dict,
+    topic_hint: str = '',
+) -> tuple[str, str]:
+    """Bosqich 2: javoblar asosida 4 partlik gapiriladigan script."""
+    import json as _json
+    q_compact = []
+    for q in paper.get('questions') or []:
+        if not isinstance(q, dict):
+            continue
+        q_compact.append({
+            'order': q.get('order'),
+            'part': q.get('part'),
+            'question_type': q.get('question_type'),
+            'question_text': str(q.get('question_text') or '')[:220],
+            'correct_answer': q.get('correct_answer'),
+            'correct_answers': q.get('correct_answers'),
+            'matching_correct': q.get('matching_correct'),
+            'options': q.get('options'),
+            'items': q.get('items'),
+            'headings': q.get('headings'),
+            'max_choices': q.get('max_choices'),
+        })
+    paper_json = _json.dumps({
+        'title': paper.get('title'),
+        'difficulty': difficulty,
+        'questions': q_compact,
+    }, ensure_ascii=False)[:12000]
+    topic_line = (topic_hint or '').strip()
+    system = (
+        'You write IELTS Listening audio scripts for TTS. Return ONLY JSON with key "parts". '
+        'Every correct answer from the paper must be clearly spoken (paraphrase distractors for MCQ). '
+        'No stage directions — only speakable English.'
+    )
+    user = f"""Write the 4-part audio script for this Listening question paper.
+
+Topic hint: {topic_line or 'match the paper'}
+Difficulty: {difficulty}
+
+QUESTION PAPER JSON:
+{paper_json}
+
+Return:
+{{
+  "parts": [
     {{
-      "order": 1, "part": 1, "group_title": "Questions 1-10",
-      "instruction": "Complete the form below. Write ONE WORD AND/OR A NUMBER for each answer.",
-      "question_type": "notes_completion",
-      "question_text": "Westbrook Community Centre – Course Booking Form\\nExample Course: Beginners' Photography\\nPersonal details\\nSurname: ___\\nContact number: ___\\n… (10 blanks total)",
-      "correct_answers": ["Fairley", "07700 900316|07700900316", "library", "Thursday|Thu", "14|14th", "110", "manual", "harbour|harbor", "supermarket", "newsletter"]
-    }},
-    {{
-      "order": 11, "part": 2, "group_title": "Questions 11-14",
-      "instruction": "Choose the correct letter, A, B or C.",
-      "question_type": "mcq",
-      "question_text": "Why was the farm closed last year?",
-      "options": [{{"letter":"a","text":"a lack of money"}},{{"letter":"b","text":"damage caused by a storm"}},{{"letter":"c","text":"a problem with a building"}}],
-      "correct_answer": "c"
-    }},
-    {{
-      "order": 15, "part": 2, "group_title": "Questions 15-20",
-      "instruction": "Label the map below. Choose the correct letter, A-H, for each answer.",
-      "question_type": "matching_info",
-      "question_text": "Ashcombe Community Farm map. Locations A–H are marked.",
-      "items": [{{"id":"15","text":"volunteers' room"}},{{"id":"16","text":"tool store"}},{{"id":"17","text":"pig pens"}},{{"id":"18","text":"beehives"}},{{"id":"19","text":"first aid point"}},{{"id":"20","text":"vegetable garden"}}],
-      "headings": [{{"id":"a","text":"A"}},{{"id":"b","text":"B"}},{{"id":"c","text":"C"}},{{"id":"d","text":"D"}},{{"id":"e","text":"E"}},{{"id":"f","text":"F"}},{{"id":"g","text":"G"}},{{"id":"h","text":"H"}}],
-      "matching_correct": {{"15":"d","16":"g","17":"b","18":"h","19":"e","20":"c"}}
-    }},
-    {{
-      "order": 21, "part": 3, "group_title": "Questions 21-22",
-      "instruction": "Choose TWO letters, A-E.",
-      "question_type": "mcq", "max_choices": 2,
-      "question_text": "Which TWO reasons do the students give for choosing the topic?",
-      "options": [{{"letter":"a","text":"…"}},{{"letter":"b","text":"…"}},{{"letter":"c","text":"…"}},{{"letter":"d","text":"…"}},{{"letter":"e","text":"…"}}],
-      "correct_answers": ["b","c"]
+      "part": 1,
+      "title": "section title",
+      "segments": [
+        {{"voice":"alloy","role":"narrator","text":"You will hear…","pause_after":1.2}},
+        {{"voice":"nova","role":"woman","text":"…","pause_after":0.4}},
+        {{"voice":"onyx","role":"man","text":"…","pause_after":0.35}}
+      ]
     }}
   ]
 }}
 
-STRICT:
-- Use ONLY allowed types. No essay, no summary_box.
-- Every MCQ MUST include full options texts (never empty).
-- correct_answers length must equal number of ___ blanks.
-- Invent original topics/names; do not plagiarize real Cambridge scripts.
+Rules:
+- Exactly parts 1–4. Part1=2-speaker dialogue; Part2=monologue(+short narrator); Part3=2–3 speakers; Part4=lecture.
+- Voices ONLY: alloy, echo, fable, onyx, nova, shimmer. Different speakers ⇒ different voices.
+- Each segment.text ≤350 chars; split longer ideas. pause_after 0.25–2.5; ~2–3s gap before new parts.
+- EACH part needs rich content for its 10 marks: aim ≥12 spoken segments and ≥900 characters of dialogue per part.
+- Narrator intros OK; answers must appear naturally in speech.
+- Form/notes answers: speak the exact word/number (or a clear synonym that matches | alternatives).
+- MCQ: state the correct choice clearly; include plausible distractors elsewhere so stems are fair.
+- Map/matching: name each place/item and the letter/feature that matches matching_correct.
+- Do NOT invent answers that contradict the paper JSON.
 """
     return system, user
+
+
+def _build_listening_prompt(
+    *,
+    difficulty: str,
+    question_types: list[str] | None = None,
+    topic_hint: str = '',
+    index: int = 1,
+    total: int = 1,
+) -> tuple[str, str]:
+    """Legacy single-prompt (tests); production uses two-pass helpers above."""
+    return _build_listening_questions_prompt(
+        difficulty=difficulty,
+        topic_hint=topic_hint,
+        index=index,
+        total=total,
+    )
 
 
 def _flatten_segments(parts: list) -> tuple[list[dict], dict[int, float]]:
@@ -775,6 +832,23 @@ def _assign_timestamps(
         q['audio_timestamp'] = round(max(0.0, ts), 1)
 
 
+def _postprocess_notes_like_mock(questions: list[dict]) -> None:
+    """Mock Listening uslubi: instruction matnini notes body boshiga ham qo‘shish."""
+    for q in questions:
+        if not isinstance(q, dict):
+            continue
+        qt = str(q.get('question_type') or '')
+        if qt not in (
+            'notes_completion', 'fill_blank', 'summary_completion',
+            'sentence_completion', 'table_completion',
+        ):
+            continue
+        instr = str(q.get('instruction') or '').strip()
+        text = str(q.get('question_text') or '').strip()
+        if instr and instr.lower() not in text.lower()[:160]:
+            q['question_text'] = f'{instr}\n\n{text}'
+
+
 def generate_one_listening_bundle(
     *,
     difficulty: str = 'medium',
@@ -784,67 +858,138 @@ def generate_one_listening_bundle(
     total: int = 1,
     with_audio: bool = True,
 ) -> dict:
-    types = [
-        t for t in (question_types or list(DEFAULT_LISTENING_TYPES))
-        if t in LISTENING_GENERATE_TYPE_CODES
-    ]
-    if not types:
-        raise ValueError('Kamida bitta Listening savol turi tanlang.')
+    # Tip tanlovi blueprintni buzmasin — doim Tonacademy Full Test turlari
+    _ = question_types  # admin formdan kelishi mumkin; e'tiborsiz
     if difficulty not in ('easy', 'medium', 'hard'):
         difficulty = 'medium'
+    model = _listening_chat_model()
 
-    system, user = _build_listening_prompt(
+    # ——— Bosqich 1: savol qog‘ozi ———
+    sys_q, user_q = _build_listening_questions_prompt(
         difficulty=difficulty,
-        question_types=types,
         topic_hint=topic_hint,
         index=index,
         total=total,
     )
-    raw = _call_openai_json(system=system, user=user, temperature=0.35, timeout=240)
-    data = _normalize_listening_payload(raw, difficulty=difficulty)
+    raw_paper = _call_openai_json(
+        system=sys_q, user=user_q, model=model, temperature=0.3, timeout=240,
+    )
+    # parts yo‘q bo‘lsa normalize o‘tishi uchun vaqtinchalik stub
+    if not isinstance(raw_paper.get('parts'), list) or not raw_paper.get('parts'):
+        raw_paper = dict(raw_paper)
+        raw_paper['parts'] = [
+            {'part': i, 'title': f'Part {i}', 'segments': [{'voice': 'alloy', 'text': 'Placeholder.', 'pause_after': 0.3}]}
+            for i in range(1, 5)
+        ]
+    paper = _normalize_listening_payload(raw_paper, difficulty=difficulty)
+    _postprocess_notes_like_mock(paper['questions'])
+    # Paper-only sifat (script keyin)
+    paper_errs = [
+        e for e in _validate_listening_quality({**paper, 'parts': [
+            {'part': i, 'segments': [{'text': 'x' * 500} for _ in range(12)]} for i in range(1, 5)
+        ]})
+        if not e.startswith('Part ')
+    ]
+    if paper_errs:
+        repair = (
+            user_q
+            + '\n\nREJECTED. Fix ALL issues and return FULL questions JSON:\n- '
+            + '\n- '.join(paper_errs)
+        )
+        raw_paper2 = _call_openai_json(
+            system=sys_q, user=repair, model=model, temperature=0.2, timeout=240,
+        )
+        if not isinstance(raw_paper2.get('parts'), list) or not raw_paper2.get('parts'):
+            raw_paper2 = dict(raw_paper2)
+            raw_paper2['parts'] = raw_paper['parts']
+        paper2 = _normalize_listening_payload(raw_paper2, difficulty=difficulty)
+        _postprocess_notes_like_mock(paper2['questions'])
+        errs2 = [
+            e for e in _validate_listening_quality({**paper2, 'parts': [
+                {'part': i, 'segments': [{'text': 'x' * 500} for _ in range(12)]} for i in range(1, 5)
+            ]})
+            if not e.startswith('Part ')
+        ]
+        if len(errs2) <= len(paper_errs):
+            paper, paper_errs = paper2, errs2
+        if paper_errs:
+            raise ValueError(
+                'Listening savol qog‘ozi sifati past (Tonacademy blueprint). '
+                + '; '.join(paper_errs[:4])
+            )
+
+    # ——— Bosqich 2: script ———
+    sys_s, user_s = _build_listening_script_prompt(
+        difficulty=difficulty, paper=paper, topic_hint=topic_hint,
+    )
+    raw_script = _call_openai_json(
+        system=sys_s, user=user_s, model=model, temperature=0.4, timeout=240,
+    )
+    parts = raw_script.get('parts') if isinstance(raw_script, dict) else None
+    if not isinstance(parts, list) or len(parts) < 4:
+        # bir marta script repair
+        raw_script = _call_openai_json(
+            system=sys_s,
+            user=user_s + '\n\nPrevious script invalid. Return exactly 4 rich parts with many segments.',
+            model=model,
+            temperature=0.35,
+            timeout=240,
+        )
+        parts = raw_script.get('parts') if isinstance(raw_script, dict) else None
+    if not isinstance(parts, list) or len(parts) < 4:
+        raise ValueError('Listening script 4 part qaytarmadi')
+
+    data = {
+        'title': paper['title'],
+        'difficulty': paper['difficulty'],
+        'parts': parts,
+        'questions': paper['questions'],
+    }
+    data = _normalize_listening_payload(data, difficulty=difficulty)
+    _postprocess_notes_like_mock(data['questions'])
     quality_errs = _validate_listening_quality(data)
     if quality_errs:
-        # Bir marta qayta so‘rash — MCQ options / 40 savol / boy script uchun
-        repair_user = (
-            user
-            + '\n\nPREVIOUS DRAFT WAS REJECTED. Fix ALL of these issues and return a FULL new JSON:\n- '
-            + '\n- '.join(quality_errs)
-            + '\nRemember: every MCQ needs options[{letter,text}×3+]; aim for 40 questions; rich 4-part scripts.'
-        )
-        try:
-            raw2 = _call_openai_json(system=system, user=repair_user, temperature=0.25, timeout=240)
-            data2 = _normalize_listening_payload(raw2, difficulty=difficulty)
-            errs2 = _validate_listening_quality(data2)
-            # Ikkinchi urinish yaxshiroq bo‘lsa — uni olamiz; aks holda birinchisini soft-accept
-            if len(errs2) < len(quality_errs) or not errs2:
-                data = data2
-                quality_errs = errs2
-        except Exception:
-            # Repair muvaffaqiyatsiz — birinchi draft bilan davom (MCQ tekshiruvi pastda)
-            pass
-        if quality_errs and any('MCQ' in e for e in quality_errs):
-            raise ValueError(
-                'OpenAI Listening sifati past (MCQ variantlari yo‘q). Qayta urinib ko‘ring. '
-                + '; '.join(quality_errs[:3])
+        # Script qisqa bo‘lsa — faqat scriptni qayta yozish
+        script_only = [e for e in quality_errs if e.startswith('Part ')]
+        other = [e for e in quality_errs if not e.startswith('Part ')]
+        if other:
+            raise ValueError('Listening sifati past: ' + '; '.join(other[:4]))
+        if script_only:
+            raw_script2 = _call_openai_json(
+                system=sys_s,
+                user=user_s + '\n\nScripts too short. Expand EACH part to ≥900 chars and ≥12 segments.\n- '
+                + '\n- '.join(script_only),
+                model=model,
+                temperature=0.35,
+                timeout=240,
             )
+            parts2 = raw_script2.get('parts') if isinstance(raw_script2, dict) else None
+            if isinstance(parts2, list) and len(parts2) >= 4:
+                data['parts'] = parts2
+                data = _normalize_listening_payload(data, difficulty=difficulty)
+                quality_errs = _validate_listening_quality(data)
+        if quality_errs and any(e.startswith('Part ') for e in quality_errs):
+            # Script hali qisqa — soft continue (TTS baribir ishlaydi), lekin ogohlantirishli
+            pass
+        elif quality_errs:
+            raise ValueError('Listening sifati past: ' + '; '.join(quality_errs[:4]))
 
     fields_list = _usable_questions(
         {'questions': data['questions']},
         max_part=4,
-        allowed_types=LISTENING_GENERATE_TYPE_CODES | {'short_answer'},
+        allowed_types=set(BLUEPRINT_LISTENING_TYPES) | {'short_answer', 'list_selection'},
     )
     if not fields_list:
         raise ValueError('Listening savollari saqlash uchun yaroqsiz')
-    # Built MCQ still without options → chiqarib tashlash o‘rniga xato
     for f in fields_list:
         if f.get('question_type') != 'mcq':
             continue
         opts = (f.get('options_json') or {}).get('options') or []
         has_abcd = any([f.get('option_a'), f.get('option_b'), f.get('option_c')])
-        if len(opts) < 3 and not has_abcd:
+        need = 5 if int(f.get('max_choices') or 1) >= 2 else 3
+        if len(opts) < need and not has_abcd:
             raise ValueError(
-                f'MCQ order={f.get("order")} da A–C variantlari yo‘q. '
-                'OpenAI qayta generatsiya qiling — options majburiy.'
+                f'MCQ order={f.get("order")} da variant matnlari yetarli emas. Qayta generate qiling.'
             )
 
     audio_bytes = b''
@@ -853,7 +998,6 @@ def generate_one_listening_bundle(
     if with_audio:
         audio_bytes, part_starts, total_dur = synthesize_listening_audio(data['parts'])
 
-    # OpenAI timestamp’lari (audio yo‘q holda); TTS bo‘lsa real part_starts asosida
     if not with_audio:
         by_order = {}
         for q in data['questions']:
