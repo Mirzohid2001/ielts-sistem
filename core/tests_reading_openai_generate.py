@@ -325,9 +325,13 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
         out = _unwrap_test_object(wrapped)
         self.assertEqual(out['title'], 'Ok')
 
-    @patch.dict('os.environ', {'OPENAI_READING_MODEL': 'gpt-reading', 'OPENAI_MODEL': 'gpt-base'}, clear=False)
+    @patch.dict('os.environ', {'OPENAI_READING_MODEL': 'gpt-reading', 'OPENAI_MODEL': 'gpt-4o-mini'}, clear=False)
     def test_openai_model_prefers_reading_env(self):
         self.assertEqual(_openai_model(), 'gpt-reading')
+
+    @patch.dict('os.environ', {'OPENAI_READING_MODEL': '', 'OPENAI_MODEL': 'gpt-4o-mini'}, clear=False)
+    def test_openai_model_ignores_generic_mini(self):
+        self.assertEqual(_openai_model(), 'gpt-4o')
 
     def test_call_openai_json_requires_api_key(self):
         with patch.dict('os.environ', {'OPENAI_API_KEY': ''}, clear=False):
@@ -428,6 +432,29 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
         ]
         errs = _validate_reading_quality(data)
         self.assertTrue(any('summary_box' in e for e in errs))
+
+    def test_validate_flags_empty_tfng_answer(self):
+        data = _normalize_raw_test(_sample_openai_payload(), difficulty='medium')
+        for q in data['questions']:
+            if q.get('question_type') == 'true_false_not_given':
+                q['correct_answer'] = ''
+                break
+        errs = _validate_reading_quality(data)
+        self.assertTrue(any('TFNG' in e and 'javob' in e for e in errs))
+
+    def test_summary_box_underscores_convert_on_persist(self):
+        from core.services.reading_pdf_import import _build_question_fields
+        fields = _build_question_fields({
+            'order': 37,
+            'part': 3,
+            'question_type': 'summary_box',
+            'question_text': 'Title\nHard to ___ plans; need ___ and ___; culture of ___.',
+            'options': [{'letter': L, 'text': L} for L in 'abcdefghi'],
+            'matching_correct': {'1': 'a', '2': 'b', '3': 'c', '4': 'f'},
+        }, fallback_order=37)
+        self.assertIn('[1]', fields['question_text'])
+        self.assertIn('[4]', fields['question_text'])
+        self.assertNotIn('___', fields['question_text'])
 
 
 class ReadingOpenAIGenerateDeepTests(TestCase):

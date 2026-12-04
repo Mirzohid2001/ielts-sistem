@@ -298,6 +298,24 @@ class ListeningOpenAIUnitTests(TestCase):
         self.assertEqual(rows[0]['options'][0]['letter'], 'a')
         self.assertEqual(rows[0]['correct_answer'], 'b')
 
+    def test_enrich_aliases_fill_blank_to_notes(self):
+        rows = _enrich_listening_questions([
+            {
+                'order': 1,
+                'question_type': 'fill_blank',
+                'question_text': 'Name: ___',
+                'correct_answers': ['Parker'],
+            },
+            {
+                'order': 31,
+                'question_type': 'table_completion',
+                'question_text': 'A ___ B ___',
+                'correct_answers': ['x', 'y'],
+            },
+        ])
+        self.assertEqual(rows[0]['question_type'], 'notes_completion')
+        self.assertEqual(rows[1]['question_type'], 'notes_completion')
+
     def test_validate_flags_mcq_without_options(self):
         data = _normalize_listening_payload(_sample_listening_payload(), difficulty='medium')
         # break MCQ options

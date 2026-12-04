@@ -37,10 +37,9 @@ BLUEPRINT_READING_TYPES = DEFAULT_SELECTED_TYPES
 
 
 def _openai_model() -> str:
-    """Reading paper+passages: mini odatda sifatsiz — default gpt-4o."""
+    """Reading paper+passages: default gpt-4o (OPENAI_MODEL/mini Writing uchun — bu yerda e’tiborsiz)."""
     return (
         os.environ.get('OPENAI_READING_MODEL', '').strip()
-        or os.environ.get('OPENAI_MODEL', '').strip()
         or 'gpt-4o'
     )
 
@@ -432,8 +431,8 @@ def _validate_reading_quality(data: dict) -> list[str]:
                 errors.append('Passage 2 da A–G harfli paragraf kam (matching_headings uchun)')
 
     mark_slots = _count_reading_mark_slots(questions)
-    if mark_slots < 35:
-        errors.append(f'Ball slotlari kam: {mark_slots} (ideal 40; kamida 35)')
+    if mark_slots < 38:
+        errors.append(f'Ball slotlari kam: {mark_slots} (ideal 40; kamida 38)')
 
     def _band(q: dict) -> int:
         try:
@@ -446,8 +445,12 @@ def _validate_reading_quality(data: dict) -> list[str]:
         if str(q.get('question_type') or '').lower() in ('true_false_not_given', 'true_false')
         and _band(q) == 1
     ]
-    if len(tfng) < 4:
-        errors.append(f'Part1 TFNG kam: {len(tfng)} (kamida 4–6, Questions 1–6)')
+    if len(tfng) < 5:
+        errors.append(f'Part1 TFNG kam: {len(tfng)} (kamida 5–6, Questions 1–6)')
+    for q in tfng:
+        if not str(q.get('correct_answer') or '').strip():
+            errors.append(f'TFNG to‘g‘ri javob yo‘q (order={q.get("order")})')
+            break
 
     notes = [
         q for q in questions
@@ -460,9 +463,14 @@ def _validate_reading_quality(data: dict) -> list[str]:
     for q in notes:
         answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
         text = str(q.get('question_text') or '')
-        notes_slots = max(notes_slots, len(answers), len(re.findall(r'_{2,}|\[[^\]]+\]', text)))
-    if notes_slots < 5:
-        errors.append('Part1 notes/fill 5–7 blank kerak (Questions 7–13)')
+        n_blank = len(re.findall(r'_{2,}|\[[^\]]+\]', text))
+        if n_blank >= 3 and answers and len(answers) != n_blank:
+            errors.append(
+                f'notes blank/javob soni mos emas (order={q.get("order")}: {n_blank} vs {len(answers)})'
+            )
+        notes_slots = max(notes_slots, len(answers), n_blank)
+    if notes_slots < 6:
+        errors.append('Part1 notes/fill 6–7 blank kerak (Questions 7–13)')
 
     headings = [
         q for q in questions
@@ -472,8 +480,8 @@ def _validate_reading_quality(data: dict) -> list[str]:
     for q in headings:
         items = q.get('items') if isinstance(q.get('items'), list) else []
         head_items = max(head_items, len(items))
-    if head_items < 5:
-        errors.append('Part2 matching_headings yo‘q yoki items < 5 (Questions 14–20)')
+    if head_items < 6:
+        errors.append('Part2 matching_headings yo‘q yoki items < 6 (Questions 14–20)')
 
     choose_two = False
     for q in questions:
@@ -484,11 +492,19 @@ def _validate_reading_quality(data: dict) -> list[str]:
         except (TypeError, ValueError):
             mc = 1
         answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
-        if mc >= 2 or len(answers) >= 2:
+        letters = [
+            str(a).strip().lower()[:1]
+            for a in answers
+            if str(a).strip() and str(a).strip().lower()[:1].isalpha()
+        ]
+        ca = str(q.get('correct_answer') or '')
+        if len(letters) < 2 and ',' in ca:
+            letters = [x.strip()[:1] for x in ca.split(',') if x.strip()[:1].isalpha()]
+        if (mc >= 2 or len(set(letters)) >= 2) and len(set(letters)) >= 2:
             choose_two = True
             break
     if not choose_two:
-        errors.append('Part2 Choose TWO MCQ yo‘q (Questions 21–22)')
+        errors.append('Part2 Choose TWO MCQ yo‘q (2 ta to‘g‘ri harf, Questions 21–22)')
 
     sent = [
         q for q in questions
@@ -501,7 +517,12 @@ def _validate_reading_quality(data: dict) -> list[str]:
     for q in sent:
         answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
         text = str(q.get('question_text') or '')
-        sent_slots = max(sent_slots, len(answers), len(re.findall(r'_{2,}|\[[^\]]+\]', text)))
+        n_blank = len(re.findall(r'_{2,}|\[[^\]]+\]', text))
+        if n_blank >= 3 and answers and len(answers) != n_blank:
+            errors.append(
+                f'sentence blank/javob soni mos emas (order={q.get("order")}: {n_blank} vs {len(answers)})'
+            )
+        sent_slots = max(sent_slots, len(answers), n_blank)
     if sent_slots < 3:
         errors.append('Part2 sentence/summary completion 3–4 blank kerak (Questions 23–26)')
 
@@ -511,16 +532,20 @@ def _validate_reading_quality(data: dict) -> list[str]:
         and _band(q) == 3
         and int(q.get('max_choices') or 1) < 2
     ]
-    if len(p3_mcq) < 3:
-        errors.append(f'Part3 MCQ kam: {len(p3_mcq)} (kamida 3–5, Questions 27–31)')
+    if len(p3_mcq) < 4:
+        errors.append(f'Part3 MCQ kam: {len(p3_mcq)} (kamida 4–5, Questions 27–31)')
 
     ynng = [
         q for q in questions
         if str(q.get('question_type') or '').lower() == 'yes_no_not_given'
         and _band(q) == 3
     ]
-    if len(ynng) < 3:
-        errors.append(f'Part3 YNNG kam: {len(ynng)} (kamida 3–5, Questions 32–36)')
+    if len(ynng) < 4:
+        errors.append(f'Part3 YNNG kam: {len(ynng)} (kamida 4–5, Questions 32–36)')
+    for q in ynng:
+        if not str(q.get('correct_answer') or '').strip():
+            errors.append(f'YNNG to‘g‘ri javob yo‘q (order={q.get("order")})')
+            break
 
     boxes = [q for q in questions if str(q.get('question_type') or '').lower() == 'summary_box']
     box_ok = False
@@ -530,11 +555,11 @@ def _validate_reading_quality(data: dict) -> list[str]:
         corr = q.get('matching_correct') if isinstance(q.get('matching_correct'), dict) else {}
         opts = q.get('options') if isinstance(q.get('options'), list) else []
         heads = q.get('headings') if isinstance(q.get('headings'), list) else []
-        if max(n_slot, len(corr)) >= 3 and (len(opts) >= 6 or len(heads) >= 6):
+        if n_slot >= 4 and len(corr) >= 4 and (len(opts) >= 8 or len(heads) >= 8):
             box_ok = True
             break
     if not box_ok:
-        errors.append('Part3 summary_box 3–4 slot + A–I bank kerak (Questions 37–40)')
+        errors.append('Part3 summary_box 4 slot + matching_correct + A–I bank kerak (Questions 37–40)')
 
     covered = {_band(q) for q in questions}
     if not {1, 2, 3} <= covered:
@@ -552,11 +577,27 @@ def _validate_reading_quality(data: dict) -> list[str]:
                 good += 1
             elif not isinstance(opt, dict) and str(opt).strip():
                 good += 1
-        need = 5 if int(q.get('max_choices') or 1) >= 2 else 3
+        need = 5 if int(q.get('max_choices') or 1) >= 2 else 4
         if good < need:
             mcq_bad += 1
+        try:
+            mc = int(q.get('max_choices') or 1)
+        except (TypeError, ValueError):
+            mc = 1
+        answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
+        letters = [
+            str(a).strip().lower()[:1]
+            for a in answers
+            if str(a).strip() and str(a).strip().lower()[:1].isalpha()
+        ]
+        ca = str(q.get('correct_answer') or '').strip().lower()
+        if mc >= 2:
+            if len(set(letters)) < 2 and len([x for x in ca.split(',') if x.strip()[:1].isalpha()]) < 2:
+                errors.append(f'MCQ Choose TWO javoblari yo‘q (order={q.get("order")})')
+        elif not ((ca and ca[0].isalpha()) or letters):
+            errors.append(f'MCQ to‘g‘ri javob yo‘q (order={q.get("order")})')
     if mcq_n and mcq_bad:
-        errors.append(f'{mcq_bad}/{mcq_n} ta MCQ da variant matnlari yetarli emas')
+        errors.append(f'{mcq_bad}/{mcq_n} ta MCQ da variant matnlari yetarli emas (A–D/A–E)')
 
     for q in questions:
         qt = str(q.get('question_type') or '').lower()
@@ -569,6 +610,17 @@ def _validate_reading_quality(data: dict) -> list[str]:
         corr = q.get('matching_correct') if isinstance(q.get('matching_correct'), dict) else None
         if len(items) < 2 or len(heads) < 3 or not corr:
             errors.append(f'{qt} items+headings+matching_correct to‘liq emas (order={q.get("order")})')
+            break
+        missing = 0
+        for it in items:
+            if isinstance(it, dict):
+                key = str(it.get('id') if it.get('id') is not None else it.get('num') or '').strip()
+            else:
+                key = str(it).strip()
+            if key and key not in corr and key.lower() not in {str(k).lower() for k in corr}:
+                missing += 1
+        if missing:
+            errors.append(f'{qt} matching_correct to‘liq emas ({missing} item) order={q.get("order")}')
             break
     return errors
 

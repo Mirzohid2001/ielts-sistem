@@ -338,10 +338,10 @@ def _build_question_fields(
         if letterish:
             correct_answer = letterish[0] if len(letterish) == 1 else ','.join(letterish)
 
-    # Notes/summary: ___ → [1] [2] — take.html inline fill bilan mos
+    # Notes/summary/summary_box: ___ → [1] [2] — take.html inline fill / selects bilan mos
     if q_type in (
         'fill_blank', 'summary_completion', 'notes_completion', 'sentence_completion',
-        'table_completion', 'short_answer',
+        'table_completion', 'short_answer', 'summary_box',
     ) and question_text and '___' in question_text and '[' not in question_text:
         blank_i = 0
 
@@ -351,10 +351,11 @@ def _build_question_fields(
             return f'[{blank_i}]'
 
         question_text = re.sub(r'_{2,}', _blank_repl, question_text)
-        if blank_i and not options_json.get('blanks_count'):
-            options_json['blanks_count'] = blank_i
-        elif blank_i:
-            options_json['blanks_count'] = max(int(options_json.get('blanks_count') or 0), blank_i)
+        if q_type != 'summary_box':
+            if blank_i and not options_json.get('blanks_count'):
+                options_json['blanks_count'] = blank_i
+            elif blank_i:
+                options_json['blanks_count'] = max(int(options_json.get('blanks_count') or 0), blank_i)
 
     items = raw.get('items')
     headings = raw.get('headings')
