@@ -690,6 +690,90 @@ def _question_part_band(q: dict) -> int:
         return 1
 
 
+def _answer_alternatives(raw: str) -> list[str]:
+    return [p.strip() for p in str(raw or '').split('|') if p.strip()]
+
+
+def _haystack_has_answer(haystack_cf: str, answer: str) -> bool:
+    hay = (haystack_cf or '').casefold()
+    hay_compact = hay.replace(',', '').replace(' ', '')
+    for alt in _answer_alternatives(answer):
+        a = alt.casefold().strip()
+        if not a:
+            continue
+        if a in hay:
+            return True
+        a2 = a.replace(',', '').replace(' ', '')
+        if len(a2) >= 2 and a2 in hay_compact:
+            return True
+        if re.search(rf"(?<![a-z0-9]){re.escape(a)}(?![a-z0-9])", hay):
+            return True
+    return False
+
+
+def _parts_script_text(parts: list) -> dict[int, str]:
+    by: dict[int, str] = {}
+    for p in parts:
+        if not isinstance(p, dict):
+            continue
+        try:
+            pn = int(p.get('part') or 0)
+        except (TypeError, ValueError):
+            pn = 0
+        if pn < 1:
+            continue
+        chunks = []
+        for seg in (p.get('segments') or []):
+            if isinstance(seg, dict) and str(seg.get('text') or '').strip():
+                chunks.append(str(seg.get('text')))
+        by[pn] = ' '.join(chunks)
+    return by
+
+
+def _validate_listening_answer_grounding(data: dict) -> list[str]:
+    """Form/notes javoblari va map joy nomlari mos part scriptida aytilishi kerak."""
+    parts = [p for p in (data.get('parts') or []) if isinstance(p, dict)]
+    questions = [q for q in (data.get('questions') or []) if isinstance(q, dict)]
+    if len(parts) < 4 or not questions:
+        return []
+    by_part = _parts_script_text(parts)
+    fill_types = (
+        'notes_completion', 'fill_blank', 'summary_completion',
+        'sentence_completion', 'table_completion', 'short_answer',
+    )
+    missing: list[str] = []
+    for q in questions:
+        qt = str(q.get('question_type') or '').lower()
+        part = _question_part_band(q)
+        hay = by_part.get(part, '')
+        try:
+            order = int(q.get('order') or 0)
+        except (TypeError, ValueError):
+            order = 0
+        if qt in fill_types:
+            answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
+            for a in answers:
+                if str(a).strip() and not _haystack_has_answer(hay, str(a)):
+                    missing.append(f'P{part}/Q{order} «{str(a).split("|")[0].strip()}»')
+        elif qt == 'matching_info':
+            items = q.get('items') if isinstance(q.get('items'), list) else []
+            for it in items:
+                if isinstance(it, dict):
+                    label = str(it.get('text') or it.get('label') or '').strip()
+                else:
+                    label = str(it).strip()
+                if label and not _haystack_has_answer(hay, label):
+                    missing.append(f'P{part}/map «{label}»')
+    if not missing:
+        return []
+    if len(missing) == 1:
+        return [f'Grounding ogohlantirish (1): {missing[0]}']
+    return [
+        'Grounding: scriptda topilmadi (' + str(len(missing)) + '): '
+        + '; '.join(missing[:8])
+    ]
+
+
 def _validate_listening_quality(data: dict) -> list[str]:
     """Tonacademyuz Full Test blueprint sifat tekshiruvi (struktura + script)."""
     errors: list[str] = []
@@ -1078,17 +1162,27 @@ def generate_one_listening_bundle(
     data = _normalize_listening_payload(data, difficulty=difficulty)
     _postprocess_notes_like_mock(data['questions'])
     quality_errs = _validate_listening_quality(data)
-    if quality_errs:
-        # Script qisqa bo‘lsa — faqat scriptni qayta yozish
-        script_only = [e for e in quality_errs if e.startswith('Part ')]
-        other = [e for e in quality_errs if not e.startswith('Part ')]
+    ground_errs = [
+        e for e in _validate_listening_answer_grounding(data)
+        if not e.startswith('Grounding ogohlantirish')
+    ]
+    combined = quality_errs + ground_errs
+    if combined:
+        # Script qisqa yoki grounding — faqat scriptni qayta yozish
+        script_fixable = [
+            e for e in combined
+            if e.startswith('Part ') or e.startswith('Grounding:')
+        ]
+        other = [e for e in combined if e not in script_fixable]
         if other:
             raise ValueError('Listening sifati past: ' + '; '.join(other[:4]))
-        if script_only:
+        if script_fixable:
             raw_script2 = _call_openai_json(
                 system=sys_s,
-                user=user_s + '\n\nScripts too short. Expand EACH part to ≥900 chars and ≥12 segments.\n- '
-                + '\n- '.join(script_only),
+                user=user_s
+                + '\n\nFix scripts. EVERY form/notes answer and map place name must be '
+                'spoken clearly in the matching part.\n- '
+                + '\n- '.join(script_fixable),
                 model=model,
                 temperature=0.35,
                 timeout=240,
@@ -1098,8 +1192,13 @@ def generate_one_listening_bundle(
                 data['parts'] = parts2
                 data = _normalize_listening_payload(data, difficulty=difficulty)
                 quality_errs = _validate_listening_quality(data)
-        if quality_errs:
-            raise ValueError('Listening sifati past: ' + '; '.join(quality_errs[:4]))
+                ground_errs = [
+                    e for e in _validate_listening_answer_grounding(data)
+                    if not e.startswith('Grounding ogohlantirish')
+                ]
+                combined = quality_errs + ground_errs
+        if combined:
+            raise ValueError('Listening sifati past: ' + '; '.join(combined[:4]))
 
     fields_list = _usable_questions(
         {'questions': data['questions']},

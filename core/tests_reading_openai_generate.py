@@ -15,6 +15,7 @@ from core.services.reading_openai_generate import (
     _normalize_raw_test,
     _openai_model,
     _unwrap_test_object,
+    _validate_reading_answer_grounding,
     _validate_reading_quality,
     generate_one_reading_test_dict,
     generate_reading_tests_with_openai,
@@ -29,12 +30,26 @@ _PASSAGE_LINE = (
 
 
 def _rich_passages():
-    p1 = (_PASSAGE_LINE * 55)
+    # Grounding: fill/summary javoblari matnda bo‘lishi shart
+    p1_answers = (
+        ' The great flood of 1953 changed policy. Walls used 62 steel plates. '
+        'Gates open with the tide while sensors measure water pressure. '
+        'Farms lost arable land and tourism needs careful management; the budget rose to 40 million. '
+    )
+    p2_answers = (
+        ' The mould solved mazes using chemical cues and was compared to human memory. '
+        'Networks formed after brief starvation and later models predicted traffic flows. '
+    )
+    p3_answers = (
+        ' Pre-registration makes it hard to alter an analysis. Reports rely on design quality. '
+        'Plans need proper verification. The deeper issue is the culture of science. '
+    )
+    p1 = (_PASSAGE_LINE * 50) + p1_answers
     p2_paras = []
     for L in 'ABCDEFG':
-        p2_paras.append(f'{L} {_PASSAGE_LINE * 8}')
+        p2_paras.append(f'{L} {_PASSAGE_LINE * 7}{p2_answers}')
     p2 = '\n'.join(p2_paras)
-    p3 = (_PASSAGE_LINE * 55)
+    p3 = (_PASSAGE_LINE * 50) + p3_answers
     return [
         {'order': 1, 'title': 'Rising Seas', 'subtitle': 'Coastal change', 'text': p1},
         {'order': 2, 'title': 'Slime Mould', 'text': p2},
@@ -423,6 +438,17 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
     def test_blueprint_sample_passes_quality(self):
         data = _normalize_raw_test(_sample_openai_payload(), difficulty='medium')
         self.assertEqual(_validate_reading_quality(data), [])
+        self.assertEqual(_validate_reading_answer_grounding(data), [])
+
+    def test_grounding_flags_missing_notes_answer(self):
+        data = _normalize_raw_test(_sample_openai_payload(), difficulty='medium')
+        for q in data['questions']:
+            if q.get('question_type') == 'notes_completion':
+                q['correct_answers'] = list(q['correct_answers'])
+                q['correct_answers'][0] = 'ZZZNOTINPASSAGE'
+                break
+        errs = _validate_reading_answer_grounding(data)
+        self.assertTrue(any('Grounding' in e for e in errs))
 
     def test_validate_flags_missing_summary_box(self):
         data = _normalize_raw_test(_sample_openai_payload(), difficulty='medium')

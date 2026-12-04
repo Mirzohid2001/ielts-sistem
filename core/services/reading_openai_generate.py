@@ -412,6 +412,98 @@ def _passage_word_count(text: str) -> int:
     return len(re.findall(r"[A-Za-z0-9']+", text or ''))
 
 
+def _answer_alternatives(raw: str) -> list[str]:
+    return [p.strip() for p in str(raw or '').split('|') if p.strip()]
+
+
+def _haystack_has_answer(haystack_cf: str, answer: str) -> bool:
+    """Literal (yoki | alternative) passage/script ichida borligini tekshiradi."""
+    hay = (haystack_cf or '').casefold()
+    hay_compact = hay.replace(',', '').replace(' ', '')
+    for alt in _answer_alternatives(answer):
+        a = alt.casefold().strip()
+        if not a:
+            continue
+        if a in hay:
+            return True
+        a2 = a.replace(',', '').replace(' ', '')
+        if len(a2) >= 2 and a2 in hay_compact:
+            return True
+        # butun so‘z (qisqa raqamlar uchun)
+        if re.search(rf"(?<![a-z0-9]){re.escape(a)}(?![a-z0-9])", hay):
+            return True
+    return False
+
+
+def _option_bank(q: dict) -> dict[str, str]:
+    """letter → text (summary_box / MCQ)."""
+    bank: dict[str, str] = {}
+    for key in ('options', 'headings'):
+        rows = q.get(key) if isinstance(q.get(key), list) else []
+        for i, opt in enumerate(rows):
+            if isinstance(opt, dict):
+                letter = str(opt.get('letter') or opt.get('id') or chr(97 + i)).strip().lower()[:1]
+                text = str(opt.get('text') or '').strip()
+            else:
+                letter = chr(97 + i)
+                text = str(opt).strip()
+                text = re.sub(r'^[A-Ia-i][\)\.\:]\s*', '', text)
+            if letter and text:
+                bank[letter] = text
+    return bank
+
+
+def _validate_reading_answer_grounding(data: dict) -> list[str]:
+    """Fill/notes/sentence/summary_box javoblari mos passage matnida bo‘lishi kerak."""
+    passages = [p for p in (data.get('passages') or []) if isinstance(p, dict)]
+    questions = [q for q in (data.get('questions') or []) if isinstance(q, dict)]
+    if len(passages) < 3 or not questions:
+        return []
+    by_part: dict[int, str] = {}
+    for i, p in enumerate(passages, start=1):
+        try:
+            order = int(p.get('order') or i)
+        except (TypeError, ValueError):
+            order = i
+        by_part[max(1, min(3, order))] = str(p.get('text') or '')
+
+    fill_types = (
+        'notes_completion', 'fill_blank', 'summary_completion',
+        'sentence_completion', 'table_completion', 'short_answer',
+    )
+    missing: list[str] = []
+    for q in questions:
+        qt = str(q.get('question_type') or '').lower()
+        try:
+            order = int(q.get('order') or 0)
+        except (TypeError, ValueError):
+            order = 0
+        part = _part_from_order(order) if order else max(1, min(3, int(q.get('part') or 1)))
+        hay = by_part.get(part, '')
+        if qt in fill_types:
+            answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
+            for a in answers:
+                if str(a).strip() and not _haystack_has_answer(hay, str(a)):
+                    missing.append(f'P{part}/Q{order} «{str(a).split("|")[0].strip()}»')
+        elif qt == 'summary_box':
+            corr = q.get('matching_correct') if isinstance(q.get('matching_correct'), dict) else {}
+            bank = _option_bank(q)
+            for _slot, letter in corr.items():
+                L = str(letter).strip().lower()[:1]
+                word = bank.get(L) or ''
+                if word and not _haystack_has_answer(hay, word):
+                    missing.append(f'P{part}/summary «{word}»')
+    if not missing:
+        return []
+    # 1 ta miss — soft (paraphrase); 2+ — hard
+    if len(missing) == 1:
+        return [f'Grounding ogohlantirish (1): {missing[0]}']
+    return [
+        'Grounding: passageda topilmadi (' + str(len(missing)) + '): '
+        + '; '.join(missing[:8])
+    ]
+
+
 def _validate_reading_quality(data: dict) -> list[str]:
     """Tonacademyuz Full Reading blueprint sifat tekshiruvi."""
     errors: list[str] = []
@@ -753,16 +845,26 @@ def generate_one_reading_test_dict(
     }
     data = _normalize_raw_test(data, difficulty=difficulty)
     quality_errs = _validate_reading_quality(data)
-    if quality_errs:
-        passage_only = [e for e in quality_errs if e.startswith('Passage ')]
-        other = [e for e in quality_errs if not e.startswith('Passage ')]
+    ground_errs = [
+        e for e in _validate_reading_answer_grounding(data)
+        if not e.startswith('Grounding ogohlantirish')
+    ]
+    combined = quality_errs + ground_errs
+    if combined:
+        passage_fixable = [
+            e for e in combined
+            if e.startswith('Passage ') or e.startswith('Grounding:')
+        ]
+        other = [e for e in combined if e not in passage_fixable]
         if other:
             raise ValueError('Reading sifati past: ' + '; '.join(other[:4]))
-        if passage_only:
+        if passage_fixable:
             raw_pass2 = _call_openai_json(
                 system=sys_p,
-                user=user_p + '\n\nPassages too short or missing A–G labels. Expand EACH to ≥700 words.\n- '
-                + '\n- '.join(passage_only),
+                user=user_p
+                + '\n\nFix passages. EVERY fill/notes/summary answer word must appear '
+                'literally in the matching passage (Passage1←Q1–13, P2←Q14–26, P3←Q27–40).\n- '
+                + '\n- '.join(passage_fixable),
                 model=model,
                 temperature=0.35,
                 timeout=240,
@@ -772,8 +874,13 @@ def generate_one_reading_test_dict(
                 data['passages'] = passages2
                 data = _normalize_raw_test(data, difficulty=difficulty)
                 quality_errs = _validate_reading_quality(data)
-        if quality_errs:
-            raise ValueError('Reading sifati past: ' + '; '.join(quality_errs[:4]))
+                ground_errs = [
+                    e for e in _validate_reading_answer_grounding(data)
+                    if not e.startswith('Grounding ogohlantirish')
+                ]
+                combined = quality_errs + ground_errs
+        if combined:
+            raise ValueError('Reading sifati past: ' + '; '.join(combined[:4]))
     return data
 
 

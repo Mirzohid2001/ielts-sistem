@@ -17,6 +17,7 @@ from core.services.listening_openai_generate import (
     _normalize_listening_payload,
     _normalize_voice,
     _part_from_order,
+    _validate_listening_answer_grounding,
     _validate_listening_quality,
     generate_listening_tests_with_openai,
     generate_one_listening_bundle,
@@ -60,16 +61,37 @@ def _mcq(order: int, stem: str, correct: str = 'b', *, max_choices: int = 1, n_o
 
 
 def _sample_rich_parts():
-    """Har part ≥400 belgi — paper/script validation uchun."""
+    """Har part ≥400 belgi — paper/script validation + answer grounding uchun."""
     parts = []
     voices = [
-        [('alloy', 'You will hear a conversation about a community booking.'),
-         ('nova', 'Hello, I would like to reserve a place for the weekend course.'),
-         ('onyx', 'Certainly. Your surname is Parker and the course code is twelve.')],
-        [('fable', 'Welcome to Willow Farm. The main barn is letter A on your map.')],
-        [('nova', 'I think the survey shows a clear trend in city centres.'),
-         ('echo', 'Yes, especially when comparing urban and rural samples.')],
-        [('onyx', 'Today we examine glacial retreat and its effects on river systems.')],
+        [
+            ('alloy', 'You will hear a conversation about a community booking.'),
+            ('nova', 'Hello, I would like to reserve a place for the weekend course.'),
+            ('onyx', (
+                'Certainly. Your surname is Parker and first name Helen. '
+                'The address is Bridge Street, postcode AB12, telephone 07700. '
+                'The course name is pottery starting on the 14th for six weeks. '
+                'Dietary needs vegetarian, and you heard via a leaflet.'
+            )),
+        ],
+        [
+            ('fable', (
+                'Welcome to Willow Farm. On the map, letter A is the Main barn, '
+                'C is the Cafe, D the Pond, B the Car park, E the Orchard, and F the Gift shop.'
+            )),
+        ],
+        [
+            ('nova', 'I think the survey shows a clear trend in city centres.'),
+            ('echo', 'Yes, especially when comparing urban and rural samples.'),
+        ],
+        [
+            ('onyx', (
+                'Today we examine glacial retreat. Ice moves by creep and leaves moraine. '
+                'Deep valleys called glens form with sharp aretes and lakes in cirques. '
+                'Rivers change course, soil becomes more acidic, tourism needs management, '
+                'farms lose land, and scientists measure annual retreat.'
+            )),
+        ],
     ]
     for i, segs in enumerate(voices, start=1):
         expanded = []
@@ -349,6 +371,17 @@ class ListeningOpenAIUnitTests(TestCase):
     def test_blueprint_sample_passes_quality(self):
         data = _normalize_listening_payload(_sample_listening_payload(), difficulty='medium')
         self.assertEqual(_validate_listening_quality(data), [])
+        self.assertEqual(_validate_listening_answer_grounding(data), [])
+
+    def test_grounding_flags_missing_form_answer(self):
+        data = _normalize_listening_payload(_sample_listening_payload(), difficulty='medium')
+        for q in data['questions']:
+            if q.get('question_type') == 'notes_completion' and int(q.get('order') or 0) == 1:
+                q['correct_answers'] = list(q['correct_answers'])
+                q['correct_answers'][0] = 'ZZZNOTINSCRIPT'
+                break
+        errs = _validate_listening_answer_grounding(data)
+        self.assertTrue(any('Grounding' in e for e in errs))
 
     def test_count_mark_slots_multi_blank_and_matching(self):
         from core.services.listening_openai_generate import _count_listening_mark_slots
