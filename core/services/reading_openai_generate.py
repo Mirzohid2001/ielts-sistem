@@ -188,6 +188,7 @@ MANDATORY BLOCKS (~40 marks). Prefer multi-item / multi-blank rows where natural
 
 STRICT types only: true_false_not_given, notes_completion, matching_headings, mcq,
 sentence_completion, summary_completion, yes_no_not_given, summary_box.
+EVERY question MUST set key "question_type" (never omit; never use key "type").
 Every MCQ must include full option texts. Answers must be determinable from a future passage.
 """
     return system, user
@@ -205,35 +206,37 @@ def _build_reading_part_questions_prompt(
     title_line = (title_hint or '').strip() or 'match the topic'
     system = (
         'You are a Cambridge IELTS Academic Reading item writer. '
-        'Return ONLY valid JSON with key "questions". No passages.'
+        'Return ONLY valid JSON with key "questions". No passages. '
+        'EVERY question object MUST include "question_type" (never use key "type").'
     )
     if part == 1:
         blocks = """
 Return questions for Part 1 ONLY (orders 1–13):
-1) SIX true_false_not_given, orders 1–6, part=1, group_title="Questions 1-6"
+1) SIX objects: question_type="true_false_not_given", orders 1–6, part=1, group_title="Questions 1-6"
    correct_answer: TRUE|FALSE|NOT GIVEN
-2) ONE notes_completion, order=7, part=1, group_title="Questions 7-13"
+2) ONE object: question_type="notes_completion", order=7, part=1, group_title="Questions 7-13"
    question_text with exactly 7 ___ blanks; correct_answers length 7
 """
     elif part == 2:
         blocks = """
 Return questions for Part 2 ONLY (orders 14–26):
-1) ONE matching_headings, order=14, part=2, group_title="Questions 14-20"
+1) ONE: question_type="matching_headings", order=14, part=2, group_title="Questions 14-20"
    items: seven {"id":"14".."20","text":"Paragraph A"} … G
    headings: ≥9 roman i–ix with full texts; matching_correct for all seven
-2) ONE mcq, order=21, part=2, group_title="Questions 21-22", max_choices=2
-   options A–E; correct_answers: two letters
-3) ONE sentence_completion, order=23, part=2, group_title="Questions 23-26"
-   four sentences with ___; correct_answers length 4
+2) ONE: question_type="mcq", order=21, part=2, group_title="Questions 21-22", max_choices=2
+   options A–E with letter+text; correct_answers: two letters
+3) ONE: question_type="sentence_completion", order=23, part=2, group_title="Questions 23-26"
+   question_text: four sentences each with ___; correct_answers length 4
+   (put blanks in question_text, NOT only in items)
 """
     else:
         blocks = """
 Return questions for Part 3 ONLY (orders 27–40):
-1) FIVE mcq, orders 27–31, part=3, group_title="Questions 27-31"
-   each: 4 options A–D with full texts; correct_answer letter
-2) FIVE yes_no_not_given, orders 32–36, part=3, group_title="Questions 32-36"
+1) FIVE: question_type="mcq", orders 27–31, part=3, group_title="Questions 27-31"
+   each: 4 options A–D with letter+text; correct_answer letter
+2) FIVE: question_type="yes_no_not_given", orders 32–36, part=3, group_title="Questions 32-36"
    correct_answer: YES|NO|NOT GIVEN
-3) ONE summary_box, order=37, part=3, group_title="Questions 37-40"
+3) ONE: question_type="summary_box", order=37, part=3, group_title="Questions 37-40"
    question_text with [37][38][39][40]; options A–I words;
    matching_correct for 37–40
 """
@@ -245,7 +248,8 @@ Paper title hint: {title_line}
 
 Return JSON: {{ "questions": [ ... ] }}
 {blocks}
-Every question needs instruction + group_title. No other parts.
+REQUIRED on every question: question_type, instruction, group_title, order, part.
+Do NOT omit question_type. Do NOT use key "type". No other parts.
 """
     return system, user
 
@@ -403,6 +407,154 @@ def _part_from_order(order: int) -> int:
     return 3
 
 
+def _blank_count(text: str) -> int:
+    return len(re.findall(r'_{2,}|\[[^\]]+\]', text or ''))
+
+
+def _items_text_blob(items) -> str:
+    if not isinstance(items, list):
+        return ''
+    lines: list[str] = []
+    for it in items:
+        if isinstance(it, dict):
+            lines.append(str(it.get('text') or it.get('label') or '').strip())
+        else:
+            lines.append(str(it).strip())
+    return '\n'.join(x for x in lines if x)
+
+
+def _coerce_answer_list(raw) -> list[str]:
+    if isinstance(raw, list):
+        return [str(a).strip() for a in raw if str(a).strip()]
+    if isinstance(raw, str) and raw.strip():
+        if '|' in raw and ',' not in raw[:40]:
+            # single answer with alternatives — not a list
+            return [raw.strip()]
+        parts = [p.strip() for p in re.split(r'[,;/]', raw) if p.strip()]
+        if len(parts) >= 2:
+            return parts
+        return [raw.strip()]
+    return []
+
+
+def _raw_question_type(row: dict) -> str:
+    """OpenAI ba’zan question_type o‘rniga type/qtype yozadi."""
+    for key in ('question_type', 'type', 'qtype', 'questionType', 'q_type'):
+        val = str(row.get(key) or '').strip()
+        if val:
+            return val
+    return ''
+
+
+def _infer_question_type(row: dict, *, order: int) -> str:
+    """question_type yo‘q bo‘lsa strukturadan topish (live gpt-4o Part1 shunday)."""
+    ca = str(row.get('correct_answer') or '').strip().upper().replace('_', ' ')
+    ca_compact = re.sub(r'\s+', ' ', ca)
+    answers = _coerce_answer_list(row.get('correct_answers'))
+    text = str(row.get('question_text') or '')
+    items_blob = _items_text_blob(row.get('items'))
+    n_blank = max(_blank_count(text), _blank_count(items_blob))
+    items = row.get('items') if isinstance(row.get('items'), list) else []
+    heads = row.get('headings') if isinstance(row.get('headings'), list) else []
+    opts = row.get('options') if isinstance(row.get('options'), list) else []
+    corr = row.get('matching_correct') if isinstance(row.get('matching_correct'), dict) else {}
+    instr = str(row.get('instruction') or '').casefold()
+
+    if ca_compact in ('TRUE', 'FALSE', 'NOT GIVEN') and order <= 13:
+        return 'true_false_not_given'
+    if ca_compact in ('YES', 'NO', 'NOT GIVEN') and order >= 27:
+        return 'yes_no_not_given'
+    if ca_compact in ('TRUE', 'FALSE'):
+        return 'true_false_not_given'
+    if ca_compact in ('YES', 'NO'):
+        return 'yes_no_not_given'
+
+    if heads and (items or corr):
+        # roman headings → matching_headings; A–I word bank → summary_box
+        head_ids = []
+        for h in heads:
+            if isinstance(h, dict):
+                head_ids.append(str(h.get('id') or h.get('letter') or '').strip().lower())
+            else:
+                head_ids.append(str(h).strip().lower()[:8])
+        if any(re.fullmatch(r'[ivxlcdm]+', hid or '') for hid in head_ids):
+            return 'matching_headings'
+        if n_blank >= 3 or (corr and len(opts) >= 6):
+            return 'summary_box'
+        return 'matching_headings'
+
+    if corr and opts and (n_blank >= 3 or order >= 37):
+        return 'summary_box'
+
+    if opts and (
+        len(answers) >= 2
+        or int(row.get('max_choices') or 1) >= 2
+        or 'choose two' in instr
+        or (ca and ',' in ca)
+    ):
+        return 'mcq'
+    if opts and (ca[:1].isalpha() if ca else False):
+        return 'mcq'
+
+    if n_blank >= 3 or len(answers) >= 3:
+        if order <= 13 or 'note' in instr:
+            return 'notes_completion'
+        if order <= 26 or 'sentence' in instr:
+            return 'sentence_completion'
+        return 'summary_completion'
+
+    if items and answers and order <= 26:
+        return 'sentence_completion'
+
+    return ''
+
+
+def _heal_completion_text(row: dict, qt: str) -> None:
+    """sentence_completion ba’zan blanklarni items[].text da beradi — question_text ga yig‘ish."""
+    if qt not in (
+        'notes_completion', 'fill_blank', 'summary_completion',
+        'sentence_completion', 'table_completion',
+    ):
+        return
+    text = str(row.get('question_text') or '')
+    items_blob = _items_text_blob(row.get('items'))
+    if _blank_count(text) < 3 and _blank_count(items_blob) >= 3:
+        row['question_text'] = items_blob
+        text = items_blob
+    answers = _coerce_answer_list(row.get('correct_answers'))
+    if answers:
+        row['correct_answers'] = answers
+    n_blank = _blank_count(text)
+    # Javoblar bor, blank yo‘q — ___ qo‘shib blueprintni saqlash
+    if n_blank < 3 and len(answers) >= 3 and qt in (
+        'notes_completion', 'fill_blank', 'sentence_completion', 'summary_completion',
+    ):
+        bullets = '\n'.join(f'• ___' for _ in answers)
+        title = text.strip() or ('Notes' if 'notes' in qt else 'Sentences')
+        row['question_text'] = f'{title}\n{bullets}' if title and '___' not in title else bullets
+
+
+def _heal_matching_headings(row: dict) -> None:
+    """items yo‘q, matching_correct bor — Paragraph A–G items yasash."""
+    items = row.get('items') if isinstance(row.get('items'), list) else []
+    corr = row.get('matching_correct') if isinstance(row.get('matching_correct'), dict) else {}
+    heads = row.get('headings') if isinstance(row.get('headings'), list) else []
+    if len(items) >= 6:
+        return
+    keys = [str(k).strip() for k in corr.keys() if str(k).strip()]
+    if len(keys) < 6 and heads:
+        # ba’zan faqat headings + answers list
+        return
+    if len(keys) < 6:
+        return
+    letters = 'ABCDEFG'
+    rebuilt = []
+    for i, key in enumerate(keys[:7]):
+        letter = letters[i] if i < len(letters) else chr(ord('A') + i)
+        rebuilt.append({'id': key, 'text': f'Paragraph {letter}'})
+    row['items'] = rebuilt
+
+
 def _enrich_reading_questions(questions: list[dict]) -> list[dict]:
     out: list[dict] = []
     for q in questions:
@@ -417,18 +569,31 @@ def _enrich_reading_questions(questions: list[dict]) -> list[dict]:
             order = len(out) + 1
             row['order'] = order
         row['part'] = _part_from_order(order)
-        qt = str(row.get('question_type') or '').strip().lower().replace(' ', '_').replace('-', '_')
+        qt = _raw_question_type(row).strip().lower().replace(' ', '_').replace('-', '_')
         # aliases
         aliases = {
             'tfng': 'true_false_not_given',
             'true_false_ng': 'true_false_not_given',
+            'truefalse': 'true_false_not_given',
             'ynng': 'yes_no_not_given',
+            'yes_no_ng': 'yes_no_not_given',
             'notes': 'notes_completion',
+            'note_completion': 'notes_completion',
             'headings': 'matching_headings',
+            'matching_heading': 'matching_headings',
             'summary_with_box': 'summary_box',
+            'summarybox': 'summary_box',
+            'multiple_choice': 'mcq',
+            'multiplechoice': 'mcq',
         }
-        row['question_type'] = aliases.get(qt, qt)
-        qt = row['question_type']
+        qt = aliases.get(qt, qt)
+        if not qt:
+            qt = _infer_question_type(row, order=order)
+            qt = aliases.get(qt, qt)
+        row['question_type'] = qt
+        if qt == 'matching_headings':
+            _heal_matching_headings(row)
+        _heal_completion_text(row, qt)
         if qt == 'mcq':
             opts = row.get('options')
             cleaned = []
@@ -490,7 +655,7 @@ def _count_reading_mark_slots(questions: list) -> int:
         ):
             answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
             text = str(q.get('question_text') or '')
-            n_blank = len(re.findall(r'_{2,}|\[[^\]]+\]', text))
+            n_blank = max(_blank_count(text), _blank_count(_items_text_blob(q.get('items'))))
             slots += max(len(answers), n_blank, 1)
         elif qt == 'summary_box':
             answers_map = q.get('matching_correct') if isinstance(q.get('matching_correct'), dict) else {}
@@ -664,7 +829,7 @@ def _validate_reading_quality(data: dict) -> list[str]:
     for q in notes:
         answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
         text = str(q.get('question_text') or '')
-        n_blank = len(re.findall(r'_{2,}|\[[^\]]+\]', text))
+        n_blank = max(_blank_count(text), _blank_count(_items_text_blob(q.get('items'))))
         if n_blank >= 3 and answers and len(answers) != n_blank:
             errors.append(
                 f'notes blank/javob soni mos emas (order={q.get("order")}: {n_blank} vs {len(answers)})'
@@ -680,7 +845,8 @@ def _validate_reading_quality(data: dict) -> list[str]:
     head_items = 0
     for q in headings:
         items = q.get('items') if isinstance(q.get('items'), list) else []
-        head_items = max(head_items, len(items))
+        corr = q.get('matching_correct') if isinstance(q.get('matching_correct'), dict) else {}
+        head_items = max(head_items, len(items), len(corr))
     if head_items < 6:
         errors.append('Part2 matching_headings yo‘q yoki items < 6 (Questions 14–20)')
 
@@ -718,7 +884,7 @@ def _validate_reading_quality(data: dict) -> list[str]:
     for q in sent:
         answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
         text = str(q.get('question_text') or '')
-        n_blank = len(re.findall(r'_{2,}|\[[^\]]+\]', text))
+        n_blank = max(_blank_count(text), _blank_count(_items_text_blob(q.get('items'))))
         if n_blank >= 3 and answers and len(answers) != n_blank:
             errors.append(
                 f'sentence blank/javob soni mos emas (order={q.get("order")}: {n_blank} vs {len(answers)})'
@@ -884,7 +1050,7 @@ def generate_one_reading_test_dict(
     model = _openai_model()
 
     # ——— Bosqich 1: savol qog‘ozi ———
-    # Avval bitta to‘liq JSON; muvaffaqiyatsiz bo‘lsa Part1/2/3 alohida (ishonchliroq)
+    # Avval Part1/2/3 chunked (ishonchli); kerak bo‘lsa to‘liq JSON repair
     sys_q, user_q = _build_reading_questions_prompt(
         difficulty=difficulty,
         topic_hint=topic_hint,
@@ -908,46 +1074,49 @@ def generate_one_reading_test_dict(
         ]
         return candidate, errs
 
-    # Full-paper: 1 asosiy + 1 repair
-    for attempt in range(2):
-        user_try = user_q if attempt == 0 else (
-            user_q
-            + '\n\nREJECTED. Return COMPLETE 40-mark questions JSON (all 8 blocks).\n- '
-            + '\n- '.join(paper_errs[:6] or ['incomplete'])
-        )
-        raw_paper = _call_openai_json(
-            system=sys_q,
-            user=user_try,
+    # Chunked primary: Part 1 → 2 → 3
+    try:
+        raw_chunked = _generate_reading_paper_chunked(
+            difficulty=difficulty,
+            topic_hint=topic_hint,
             model=model,
-            temperature=0.3 if attempt == 0 else 0.15,
-            timeout=240,
         )
-        candidate, errs = _try_normalize_paper(raw_paper)
-        if candidate is None:
-            paper_errs = errs or ['OpenAI savol JSON yaroqsiz']
-            continue
-        if paper is None or len(errs) < len(paper_errs):
+        candidate, errs = _try_normalize_paper(raw_chunked)
+        if candidate is not None:
             paper, paper_errs = candidate, errs
-        elif paper is not None and len(errs) == len(paper_errs):
-            if _count_reading_mark_slots(candidate['questions']) > _count_reading_mark_slots(paper['questions']):
-                paper, paper_errs = candidate, errs
-        if not paper_errs:
-            break
+        else:
+            paper_errs = errs or ['OpenAI chunked JSON yaroqsiz']
+    except ValueError as exc:
+        paper_errs = [str(exc)]
 
-    # Chunked fallback: Part 1 → 2 → 3
+    # Full-paper fallback/repair if chunked still incomplete
     if paper_errs:
-        try:
-            raw_chunked = _generate_reading_paper_chunked(
-                difficulty=difficulty,
-                topic_hint=topic_hint,
-                model=model,
+        for attempt in range(2):
+            user_try = user_q if attempt == 0 else (
+                user_q
+                + '\n\nREJECTED. Return COMPLETE 40-mark questions JSON (all 8 blocks).\n'
+                'EVERY question MUST have question_type (not type).\n- '
+                + '\n- '.join(paper_errs[:6] or ['incomplete'])
             )
-            candidate, errs = _try_normalize_paper(raw_chunked)
-            if candidate is not None and (paper is None or len(errs) <= len(paper_errs)):
+            raw_paper = _call_openai_json(
+                system=sys_q,
+                user=user_try,
+                model=model,
+                temperature=0.3 if attempt == 0 else 0.15,
+                timeout=240,
+            )
+            candidate, errs = _try_normalize_paper(raw_paper)
+            if candidate is None:
+                if not paper_errs:
+                    paper_errs = errs or ['OpenAI savol JSON yaroqsiz']
+                continue
+            if paper is None or len(errs) < len(paper_errs):
                 paper, paper_errs = candidate, errs
-        except ValueError as exc:
+            elif paper is not None and len(errs) == len(paper_errs):
+                if _count_reading_mark_slots(candidate['questions']) > _count_reading_mark_slots(paper['questions']):
+                    paper, paper_errs = candidate, errs
             if not paper_errs:
-                paper_errs = [str(exc)]
+                break
 
     if paper is None or paper_errs:
         detail = '; '.join((paper_errs or ['noma’lum'])[:4])

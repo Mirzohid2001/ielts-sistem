@@ -13,8 +13,10 @@ from core.services.reading_openai_generate import (
     READING_GENERATE_TYPE_CODES,
     _call_openai_json,
     _count_reading_mark_slots,
+    _enrich_reading_questions,
     _normalize_raw_test,
     _openai_model,
+    _stub_passages,
     _unwrap_test_object,
     _validate_reading_answer_grounding,
     _validate_reading_quality,
@@ -207,6 +209,21 @@ def _two_pass_side_effect(paper=None, passages=None):
         user = kwargs.get('user') or ''
         if 'Write exactly 3 Reading passages' in user or 'QUESTION PAPER JSON' in user:
             return {'passages': passage_payload}
+        # Chunked primary: Part 1/2/3 alohida
+        qs = list(paper_payload.get('questions') or [])
+        if 'Part 1 questions only' in user or 'Create Part 1' in user:
+            return {
+                'title': paper_payload.get('title'),
+                'questions': [q for q in qs if int(q.get('order') or 0) <= 13],
+            }
+        if 'Part 2 questions only' in user or 'Create Part 2' in user:
+            return {
+                'questions': [q for q in qs if 14 <= int(q.get('order') or 0) <= 26],
+            }
+        if 'Part 3 questions only' in user or 'Create Part 3' in user:
+            return {
+                'questions': [q for q in qs if int(q.get('order') or 0) >= 27],
+            }
         return dict(paper_payload)
 
     return _fn
@@ -238,10 +255,10 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
             topic_hint='oceans',
         )
         self.assertEqual(out['title'], 'AI Climate Reading')
-        self.assertGreaterEqual(mock_call.call_count, 2)
+        self.assertGreaterEqual(mock_call.call_count, 4)  # Part1+2+3 + passages
         first_user = mock_call.call_args_list[0].kwargs['user']
         self.assertIn('oceans', first_user)
-        self.assertIn('QUESTION PAPER', first_user.upper())
+        self.assertIn('Part 1', first_user)
         self.assertIn('true_false_not_given', first_user)
 
     @patch('core.services.reading_openai_generate._call_openai_json')
@@ -280,8 +297,8 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
             question_types=['mcq'],
         )
         self.assertEqual(len(created), 2)
-        # Har test: paper + passages
-        self.assertGreaterEqual(mock_call.call_count, 4)
+        # Har test: Part1+2+3 + passages
+        self.assertGreaterEqual(mock_call.call_count, 8)
 
     def test_generate_empty_types_uses_blueprint(self):
         with patch('core.services.reading_openai_generate._call_openai_json') as mock_call:
@@ -298,6 +315,97 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
             )
             self.assertGreaterEqual(len(out['questions']), 10)
             self.assertEqual(_validate_reading_quality(out), [])
+
+    def test_enrich_heals_live_openai_type_aliases_and_inference(self):
+        """gpt-4o often omits question_type (Part1) or uses key 'type' (Part2)."""
+        raw_qs = [
+            {
+                'order': 1, 'part': 1, 'group_title': 'Questions 1-6',
+                'instruction': 'TRUE/FALSE/NOT GIVEN',
+                'question_text': 'Sea levels rose.',
+                'correct_answer': 'TRUE',
+            },
+            {
+                'order': 7, 'part': 1, 'group_title': 'Questions 7-13',
+                'instruction': 'Complete the notes.',
+                'question_text': '\n'.join('• ___' for _ in range(7)),
+                'correct_answers': ['a', 'b', 'c', 'd', 'e', 'f', 'g'],
+            },
+            {
+                'order': 14, 'part': 2, 'type': 'matching_headings',
+                'group_title': 'Questions 14-20',
+                'items': [
+                    {'id': str(n), 'text': f'Paragraph {L}'}
+                    for n, L in enumerate('ABCDEFG', 14)
+                ],
+                'headings': [
+                    {'id': r, 'text': f'H {r}'}
+                    for r in ('i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix')
+                ],
+                'matching_correct': {
+                    str(n): r for n, r in zip(
+                        range(14, 21), ('i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii'),
+                    )
+                },
+            },
+            {
+                'order': 21, 'part': 2, 'type': 'mcq', 'max_choices': 2,
+                'options': [{'id': L, 'text': f'Opt {L}'} for L in 'ABCDE'],
+                'correct_answers': ['A', 'D'],
+            },
+            {
+                'order': 23, 'part': 2, 'type': 'sentence_completion',
+                'items': [
+                    {'id': '23', 'text': 'Cue is ___.'},
+                    {'id': '24', 'text': 'Like ___.'},
+                    {'id': '25', 'text': 'After ___.'},
+                    {'id': '26', 'text': 'Predict ___.'},
+                ],
+                'correct_answers': ['chemical', 'memory', 'starvation', 'flows'],
+            },
+        ]
+        healed = _enrich_reading_questions(raw_qs)
+        by_order = {q['order']: q for q in healed}
+        self.assertEqual(by_order[1]['question_type'], 'true_false_not_given')
+        self.assertEqual(by_order[7]['question_type'], 'notes_completion')
+        self.assertEqual(by_order[14]['question_type'], 'matching_headings')
+        self.assertEqual(by_order[21]['question_type'], 'mcq')
+        self.assertEqual(by_order[21]['max_choices'], 2)
+        self.assertEqual(by_order[23]['question_type'], 'sentence_completion')
+        self.assertGreaterEqual(by_order[23]['question_text'].count('___'), 4)
+
+        live_full = _sample_blueprint_paper()
+        stripped = []
+        for q in live_full['questions']:
+            row = dict(q)
+            qt = row.pop('question_type', '')
+            if int(row.get('order') or 0) <= 13:
+                pass  # omit type — infer
+            else:
+                row['type'] = qt
+            if int(row.get('order') or 0) == 23:
+                lines = str(row.get('question_text') or '').splitlines()
+                row['items'] = [
+                    {'id': str(23 + i), 'text': line}
+                    for i, line in enumerate(lines) if '___' in line
+                ]
+                row['question_text'] = ''
+            stripped.append(row)
+        norm = _normalize_raw_test(
+            {
+                'title': 'LiveShape',
+                'difficulty': 'medium',
+                'passages': _stub_passages(),
+                'questions': stripped,
+            },
+            difficulty='medium',
+        )
+        errs = [
+            e for e in _validate_reading_quality(norm)
+            if not e.startswith('Passage ')
+        ]
+        self.assertEqual(errs, [])
+        self.assertGreaterEqual(_count_reading_mark_slots(norm['questions']), 38)
 
     def test_normalize_falls_back_invalid_difficulty(self):
         raw = _normalize_raw_test(
@@ -398,7 +506,7 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
             question_types=['mcq'],
         )
         self.assertEqual(len(created), 5)  # max 5
-        self.assertGreaterEqual(mock_call.call_count, 10)  # 5 × (paper+passages)
+        self.assertGreaterEqual(mock_call.call_count, 20)  # 5 × (Part1+2+3 + passages)
         self.assertEqual(created[0].difficulty, 'medium')
 
     @patch('core.services.reading_openai_generate._call_openai_json')
@@ -408,7 +516,8 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
 
         def _side(*args, **kwargs):
             calls['n'] += 1
-            if calls['n'] <= 2:
+            # First test: 3 parts + 1 passages = 4 calls
+            if calls['n'] <= 4:
                 return good(*args, **kwargs)
             raise ValueError('OpenAI timeout')
 
@@ -426,12 +535,26 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
 
     @patch('core.services.reading_openai_generate._call_openai_json')
     def test_empty_passages_after_normalize_raises(self, mock_call):
-        # Paper OK, passages empty → fail on passage stage
-        mock_call.side_effect = [
-            _sample_blueprint_paper(),
-            {'passages': [{'order': 1, 'text': '   '}]},
-            {'passages': [{'order': 1, 'text': '   '}]},  # repair still empty
-        ]
+        # Chunked paper OK, passages empty → fail on passage stage
+        full = _sample_blueprint_paper()
+        p1 = {'title': full['title'], 'questions': [q for q in full['questions'] if int(q['order']) <= 13]}
+        p2 = {'questions': [q for q in full['questions'] if 14 <= int(q['order']) <= 26]}
+        p3 = {'questions': [q for q in full['questions'] if int(q['order']) >= 27]}
+        empty_pass = {'passages': [{'order': 1, 'text': '   '}]}
+
+        def _side(*args, **kwargs):
+            user = kwargs.get('user') or ''
+            if 'Write exactly 3 Reading passages' in user or 'QUESTION PAPER JSON' in user:
+                return empty_pass
+            if 'Part 1' in user:
+                return p1
+            if 'Part 2' in user:
+                return p2
+            if 'Part 3' in user:
+                return p3
+            return full
+
+        mock_call.side_effect = _side
         cat = Category.objects.create(name='EmptyP', slug='empty-p-ai')
         with self.assertRaises(ValueError):
             generate_reading_tests_with_openai(category=cat, question_types=['mcq'])
@@ -484,7 +607,7 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
         with self.assertRaises(ValueError) as ctx:
             generate_one_reading_test_dict(difficulty='medium')
         self.assertIn('to‘liq Reading qog‘ozini', str(ctx.exception))
-        # full×2 + chunked Part1/2/3 (+ optional part repairs)
+        # chunked Part1/2/3 (+ repairs) + full×2
         self.assertGreaterEqual(mock_call.call_count, 5)
 
     @patch('core.services.reading_openai_generate._call_openai_json')
