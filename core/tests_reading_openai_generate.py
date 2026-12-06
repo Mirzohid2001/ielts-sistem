@@ -326,10 +326,15 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
                     for n, L in enumerate('ABCDEFG', 14)
                 ],
                 'headings': [
-                    {'id': r, 'text': f'H {r}'}
+                    {r: f'H {r}'}
                     for r in ('i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix')
                 ],
                 'matching_correct': ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii'],
+            },
+            {
+                'order': 21, 'part': 2, 'question_type': 'mcq', 'max_choices': 2,
+                'options': [{L: f'Opt {L}'} for L in 'ABCDE'],
+                'correct_answers': ['B', 'D'],
             },
             {
                 'order': 23, 'part': 2, 'question_type': 'sentence_completion',
@@ -346,7 +351,12 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
         self.assertIsInstance(h14['matching_correct'], dict)
         self.assertEqual(h14['matching_correct']['14'], 'i')
         self.assertEqual(h14['matching_correct']['20'], 'vii')
-        h23 = healed[1]
+        self.assertEqual(h14['headings'][0].get('id'), 'i')
+        self.assertTrue(h14['headings'][0].get('text'))
+        h21 = healed[1]
+        self.assertEqual(h21['options'][0]['letter'], 'a')
+        self.assertIn('Opt', h21['options'][0]['text'])
+        h23 = healed[2]
         self.assertIsInstance(h23['question_text'], str)
         self.assertGreaterEqual(h23['question_text'].count('___'), 4)
         paper = {

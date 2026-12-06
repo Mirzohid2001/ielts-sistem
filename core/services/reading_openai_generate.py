@@ -354,10 +354,10 @@ Rules:
 - Passage 1 supports Q1–13; Passage 2 supports Q14–26; Passage 3 supports Q27–40.
 - Passage 2 MUST start paragraphs with letter labels on their own lines: "A …", "B …", … "G …"
   (matching_headings items map to these letters).
-- Every correct answer must appear naturally (or be clearly inferable) in the matching passage.
+- Every fill/notes/sentence/summary answer WORD must appear LITERALLY in the matching passage.
 - TFNG/YNNG: include True/Yes facts, False/No contradictions, and Not Given gaps.
-- Aim ≥700 words per passage (≥4500 characters). Formal Academic register.
-- Do NOT invent answers that contradict the paper JSON.
+- HARD MINIMUM: each passage ≥550 words (≥3600 characters). Prefer 700–950 words.
+- Formal Academic register. Do NOT invent answers that contradict the paper JSON.
 """
     return system, user
 
@@ -547,6 +547,38 @@ def _heal_completion_text(row: dict, qt: str) -> None:
         row['question_text'] = f'{title}\n{bullets}' if title and '___' not in title else bullets
 
 
+def _normalize_labeled_rows(rows, *, as_headings: bool = False) -> list[dict]:
+    """Normalize options/headings: {letter,text} | {id,text} | {"A":"…"} | {"i":"…"}."""
+    out: list[dict] = []
+    if not isinstance(rows, list):
+        return out
+    for i, opt in enumerate(rows):
+        if isinstance(opt, dict):
+            letter = str(opt.get('letter') or opt.get('id') or '').strip()
+            text = str(opt.get('text') or '').strip()
+            if not text and len(opt) == 1:
+                k, v = next(iter(opt.items()))
+                letter = str(k).strip()
+                text = str(v).strip()
+            if not letter:
+                letter = chr(97 + i)
+            if text:
+                if as_headings:
+                    out.append({'id': letter, 'text': text})
+                else:
+                    out.append({'letter': letter.lower()[:1] if len(letter) == 1 else letter.lower(), 'text': text})
+        else:
+            text = str(opt).strip()
+            text = re.sub(r'^[A-Ia-i][\)\.\:]\s*', '', text)
+            if text:
+                letter = chr(97 + i)
+                if as_headings:
+                    out.append({'id': letter, 'text': text})
+                else:
+                    out.append({'letter': letter, 'text': text})
+    return out
+
+
 def _item_id(it, fallback: int) -> str:
     if isinstance(it, dict):
         raw = it.get('id') if it.get('id') is not None else it.get('num')
@@ -657,23 +689,20 @@ def _enrich_reading_questions(questions: list[dict]) -> list[dict]:
             _heal_matching_correct_map(row)
         if qt == 'matching_headings':
             _heal_matching_headings(row)
+            heads = _normalize_labeled_rows(row.get('headings'), as_headings=True)
+            if heads:
+                row['headings'] = heads
         _heal_completion_text(row, qt)
-        if qt == 'mcq':
-            opts = row.get('options')
-            cleaned = []
-            if isinstance(opts, list):
-                for i, opt in enumerate(opts):
-                    if isinstance(opt, dict):
-                        letter = str(opt.get('letter') or opt.get('id') or chr(97 + i)).strip().lower()[:1]
-                        text = str(opt.get('text') or '').strip()
-                    else:
-                        letter = chr(97 + i)
-                        text = str(opt).strip()
-                        text = re.sub(r'^[A-Ha-h][\)\.\:]\s*', '', text)
-                    if text:
-                        cleaned.append({'letter': letter or chr(97 + i), 'text': text})
+        if qt in ('mcq', 'summary_box', 'list_selection'):
+            cleaned = _normalize_labeled_rows(row.get('options'), as_headings=False)
             if cleaned:
+                # MCQ letters a–e; keep single-char lower
+                if qt == 'mcq':
+                    for opt in cleaned:
+                        L = str(opt.get('letter') or '').strip().lower()
+                        opt['letter'] = (L[:1] if L else 'a')
                 row['options'] = cleaned
+        if qt == 'mcq':
             try:
                 mc = int(row.get('max_choices') or 1)
             except (TypeError, ValueError):
@@ -1189,71 +1218,67 @@ def generate_one_reading_test_dict(
             'Qayta urinib ko‘ring. Tafsilot: ' + detail
         )
 
-    # ——— Bosqich 2: passages ———
+    # ——— Bosqich 2: passages (uzunlik + grounding — bir necha repair) ———
     sys_p, user_p = _build_reading_passages_prompt(
         difficulty=difficulty, paper=paper, topic_hint=topic_hint,
     )
-    raw_pass = _call_openai_json(
-        system=sys_p, user=user_p, model=model, temperature=0.4, timeout=240,
-    )
-    passages = raw_pass.get('passages') if isinstance(raw_pass, dict) else None
-    if not isinstance(passages, list) or len(passages) < 3:
+
+    def _eval_passages(passages: list) -> tuple[dict, list[str]]:
+        payload = {
+            'title': paper['title'],
+            'difficulty': paper['difficulty'],
+            'passages': passages,
+            'questions': paper['questions'],
+        }
+        normalized = _normalize_raw_test(payload, difficulty=difficulty)
+        q_errs = _validate_reading_quality(normalized)
+        g_errs = [
+            e for e in _validate_reading_answer_grounding(normalized)
+            if not e.startswith('Grounding ogohlantirish')
+        ]
+        return normalized, q_errs + g_errs
+
+    best_data = None
+    best_errs: list[str] = ['passages yo‘q']
+    repair_hint = ''
+    for attempt in range(4):
+        user_try = user_p if not repair_hint else (
+            user_p
+            + '\n\nREJECTED passages — rewrite ALL 3.\n'
+            'Each passage MUST be ≥550 words (≥3600 characters).\n'
+            'Embed every fill/notes/sentence/summary answer word LITERALLY '
+            '(P1←Q1–13, P2←Q14–26, P3←Q27–40). Passage 2 needs A–G lettered paragraphs.\n- '
+            + repair_hint
+        )
         raw_pass = _call_openai_json(
             system=sys_p,
-            user=user_p + '\n\nPrevious passages invalid. Return exactly 3 rich Academic passages.',
+            user=user_try,
             model=model,
-            temperature=0.35,
+            temperature=0.4 if attempt == 0 else 0.32,
             timeout=240,
         )
         passages = raw_pass.get('passages') if isinstance(raw_pass, dict) else None
-    if not isinstance(passages, list) or len(passages) < 3:
-        raise ValueError('Reading 3 ta passage qaytarmadi')
-
-    data = {
-        'title': paper['title'],
-        'difficulty': paper['difficulty'],
-        'passages': passages,
-        'questions': paper['questions'],
-    }
-    data = _normalize_raw_test(data, difficulty=difficulty)
-    quality_errs = _validate_reading_quality(data)
-    ground_errs = [
-        e for e in _validate_reading_answer_grounding(data)
-        if not e.startswith('Grounding ogohlantirish')
-    ]
-    combined = quality_errs + ground_errs
-    if combined:
+        if not isinstance(passages, list) or len(passages) < 3:
+            repair_hint = 'Return exactly 3 passages with full Academic text (not stubs).'
+            continue
+        candidate, errs = _eval_passages(passages)
+        if best_data is None or len(errs) < len(best_errs):
+            best_data, best_errs = candidate, errs
+        if not errs:
+            return candidate
         passage_fixable = [
-            e for e in combined
+            e for e in errs
             if e.startswith('Passage ') or e.startswith('Grounding:')
         ]
-        other = [e for e in combined if e not in passage_fixable]
+        other = [e for e in errs if e not in passage_fixable]
         if other:
+            # paper-level regression after normalize — stop
             raise ValueError('Reading sifati past: ' + '; '.join(other[:4]))
-        if passage_fixable:
-            raw_pass2 = _call_openai_json(
-                system=sys_p,
-                user=user_p
-                + '\n\nFix passages. EVERY fill/notes/summary answer word must appear '
-                'literally in the matching passage (Passage1←Q1–13, P2←Q14–26, P3←Q27–40).\n- '
-                + '\n- '.join(passage_fixable),
-                model=model,
-                temperature=0.35,
-                timeout=240,
-            )
-            passages2 = raw_pass2.get('passages') if isinstance(raw_pass2, dict) else None
-            if isinstance(passages2, list) and len(passages2) >= 3:
-                data['passages'] = passages2
-                data = _normalize_raw_test(data, difficulty=difficulty)
-                quality_errs = _validate_reading_quality(data)
-                ground_errs = [
-                    e for e in _validate_reading_answer_grounding(data)
-                    if not e.startswith('Grounding ogohlantirish')
-                ]
-                combined = quality_errs + ground_errs
-        if combined:
-            raise ValueError('Reading sifati past: ' + '; '.join(combined[:4]))
-    return data
+        repair_hint = '\n- '.join(passage_fixable[:8] or ['too short / ungrounded'])
+
+    if best_data is None or best_errs:
+        raise ValueError('Reading sifati past: ' + '; '.join((best_errs or ['noma’lum'])[:4]))
+    return best_data
 
 
 def generate_reading_tests_with_openai(
