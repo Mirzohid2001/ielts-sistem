@@ -1668,11 +1668,21 @@ def generate_one_reading_test_dict(
             if not paper_errs:
                 break
 
+    # Oxirgi himoya: scaffold yana bir marta — MCQ/summary_box bo‘sh qolmasin
+    if paper is not None:
+        paper = dict(paper)
+        paper['questions'] = _ensure_reading_blueprint(paper.get('questions') or [])
+        paper_errs = [
+            e for e in _validate_reading_quality({**paper, 'passages': _stub_passages()})
+            if not e.startswith('Passage ')
+        ]
+
     if paper is None or paper_errs:
         detail = '; '.join((paper_errs or ['noma’lum'])[:4])
         raise ValueError(
             'OpenAI to‘liq Reading qog‘ozini (≈40 ball, Tonacademy blueprint) bermadi. '
             'Qayta urinib ko‘ring. Tafsilot: ' + detail
+            + ' [rev:blueprint-mcq-fix]'
         )
 
     # ——— Bosqich 2: passages (uzunlik + grounding — bir necha repair) ———
