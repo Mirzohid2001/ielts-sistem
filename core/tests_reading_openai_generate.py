@@ -459,6 +459,32 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
         errs = _validate_reading_quality(data)
         self.assertTrue(any('summary_box' in e for e in errs))
 
+    @patch('core.services.reading_openai_generate._call_openai_json')
+    def test_thin_paper_retries_then_clear_error(self, mock_call):
+        thin = {
+            'title': 'Thin',
+            'difficulty': 'medium',
+            'questions': [
+                {
+                    'order': i, 'part': 1, 'question_type': 'mcq',
+                    'question_text': f'Q{i}?',
+                    'options': [
+                        {'letter': 'a', 'text': 'A'},
+                        {'letter': 'b', 'text': 'B'},
+                        {'letter': 'c', 'text': 'C'},
+                        {'letter': 'd', 'text': 'D'},
+                    ],
+                    'correct_answer': 'a',
+                }
+                for i in range(1, 9)
+            ],
+        }
+        mock_call.return_value = thin
+        with self.assertRaises(ValueError) as ctx:
+            generate_one_reading_test_dict(difficulty='medium')
+        self.assertIn('to‘liq Reading qog‘ozini', str(ctx.exception))
+        self.assertGreaterEqual(mock_call.call_count, 3)
+
     def test_validate_flags_empty_tfng_answer(self):
         data = _normalize_raw_test(_sample_openai_payload(), difficulty='medium')
         for q in data['questions']:

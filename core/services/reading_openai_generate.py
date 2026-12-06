@@ -781,41 +781,66 @@ def generate_one_reading_test_dict(
         index=index,
         total=total,
     )
-    raw_paper = _call_openai_json(
-        system=sys_q, user=user_q, model=model, temperature=0.3, timeout=240,
-    )
-    if not isinstance(raw_paper.get('passages'), list) or not raw_paper.get('passages'):
-        raw_paper = dict(raw_paper)
-        raw_paper['passages'] = _stub_passages()
-    paper = _normalize_raw_test(raw_paper, difficulty=difficulty)
-    paper_errs = [
-        e for e in _validate_reading_quality({**paper, 'passages': _stub_passages()})
-        if not e.startswith('Passage ')
-    ]
-    if paper_errs:
-        repair = (
-            user_q
-            + '\n\nREJECTED. Fix ALL issues and return FULL questions JSON:\n- '
-            + '\n- '.join(paper_errs)
+    paper = None
+    paper_errs: list[str] = []
+    # 1 asosiy + 2 repair (qisqa/truncated JSON uchun)
+    for attempt in range(3):
+        if attempt == 0:
+            user_try = user_q
+            temp = 0.3
+        else:
+            err_lines = '\n- '.join(paper_errs[:6] or ['incomplete paper'])
+            if attempt == 1:
+                user_try = (
+                    user_q
+                    + '\n\nREJECTED. Fix ALL issues and return the COMPLETE 40-mark questions JSON '
+                    '(all 8 blocks). Do NOT return a short sample.\n- '
+                    + err_lines
+                )
+                temp = 0.2
+            else:
+                user_try = (
+                    user_q
+                    + '\n\nCRITICAL: previous reply had only a partial paper. '
+                    'START OVER. Return ALL mandatory blocks in one JSON: '
+                    'TFNG 1–6, notes 7–13 (7 blanks), matching_headings 14–20 (7 items), '
+                    'Choose TWO 21–22, sentence_completion 23–26, MCQ 27–31, YNNG 32–36, '
+                    'summary_box 37–40. Target ~40 mark slots.\nPrevious errors:\n- '
+                    + err_lines
+                )
+                temp = 0.15
+        raw_paper = _call_openai_json(
+            system=sys_q, user=user_try, model=model, temperature=temp, timeout=240,
         )
-        raw_paper2 = _call_openai_json(
-            system=sys_q, user=repair, model=model, temperature=0.2, timeout=240,
-        )
-        if not isinstance(raw_paper2.get('passages'), list) or not raw_paper2.get('passages'):
-            raw_paper2 = dict(raw_paper2)
-            raw_paper2['passages'] = paper['passages']
-        paper2 = _normalize_raw_test(raw_paper2, difficulty=difficulty)
-        errs2 = [
-            e for e in _validate_reading_quality({**paper2, 'passages': _stub_passages()})
+        if not isinstance(raw_paper.get('passages'), list) or not raw_paper.get('passages'):
+            raw_paper = dict(raw_paper)
+            raw_paper['passages'] = _stub_passages()
+        try:
+            candidate = _normalize_raw_test(raw_paper, difficulty=difficulty)
+        except ValueError:
+            if not paper_errs:
+                paper_errs = ['OpenAI savol JSON yaroqsiz']
+            continue
+        errs = [
+            e for e in _validate_reading_quality({**candidate, 'passages': _stub_passages()})
             if not e.startswith('Passage ')
         ]
-        if len(errs2) <= len(paper_errs):
-            paper, paper_errs = paper2, errs2
-        if paper_errs:
-            raise ValueError(
-                'Reading savol qog‘ozi sifati past (Tonacademy blueprint). '
-                + '; '.join(paper_errs[:4])
+        better = paper is None or len(errs) < len(paper_errs)
+        if not better and paper is not None and len(errs) == len(paper_errs):
+            better = (
+                _count_reading_mark_slots(candidate['questions'])
+                > _count_reading_mark_slots(paper['questions'])
             )
+        if better:
+            paper, paper_errs = candidate, errs
+        if not paper_errs:
+            break
+    if paper is None or paper_errs:
+        detail = '; '.join((paper_errs or ['noma’lum'])[:4])
+        raise ValueError(
+            'OpenAI to‘liq Reading qog‘ozini (≈40 ball, Tonacademy blueprint) bermadi. '
+            'Qayta urinib ko‘ring. Tafsilot: ' + detail
+        )
 
     # ——— Bosqich 2: passages ———
     sys_p, user_p = _build_reading_passages_prompt(

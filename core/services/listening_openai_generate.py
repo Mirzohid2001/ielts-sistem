@@ -1085,52 +1085,80 @@ def generate_one_listening_bundle(
         index=index,
         total=total,
     )
-    raw_paper = _call_openai_json(
-        system=sys_q, user=user_q, model=model, temperature=0.3, timeout=240,
-    )
-    # parts yo‘q bo‘lsa normalize o‘tishi uchun vaqtinchalik stub
-    if not isinstance(raw_paper.get('parts'), list) or not raw_paper.get('parts'):
-        raw_paper = dict(raw_paper)
-        raw_paper['parts'] = [
-            {'part': i, 'title': f'Part {i}', 'segments': [{'voice': 'alloy', 'text': 'Placeholder.', 'pause_after': 0.3}]}
+    def _listening_stub_parts() -> list[dict]:
+        return [
+            {
+                'part': i,
+                'title': f'Part {i}',
+                'segments': [{'voice': 'alloy', 'text': 'Placeholder.', 'pause_after': 0.3}],
+            }
             for i in range(1, 5)
         ]
-    paper = _normalize_listening_payload(raw_paper, difficulty=difficulty)
-    _postprocess_notes_like_mock(paper['questions'])
-    # Paper-only sifat (script keyin)
-    paper_errs = [
-        e for e in _validate_listening_quality({**paper, 'parts': [
-            {'part': i, 'segments': [{'text': 'x' * 500} for _ in range(12)]} for i in range(1, 5)
-        ]})
-        if not e.startswith('Part ')
-    ]
-    if paper_errs:
-        repair = (
-            user_q
-            + '\n\nREJECTED. Fix ALL issues and return FULL questions JSON:\n- '
-            + '\n- '.join(paper_errs)
+
+    def _listening_quality_stub_parts() -> list[dict]:
+        return [
+            {'part': i, 'segments': [{'text': 'x' * 500} for _ in range(12)]}
+            for i in range(1, 5)
+        ]
+
+    paper = None
+    paper_errs: list[str] = []
+    for attempt in range(3):
+        if attempt == 0:
+            user_try = user_q
+            temp = 0.3
+        else:
+            err_lines = '\n- '.join(paper_errs[:6] or ['incomplete paper'])
+            if attempt == 1:
+                user_try = (
+                    user_q
+                    + '\n\nREJECTED. Fix ALL issues and return COMPLETE 40-mark questions JSON. '
+                    'Do NOT return a short sample.\n- '
+                    + err_lines
+                )
+                temp = 0.2
+            else:
+                user_try = (
+                    user_q
+                    + '\n\nCRITICAL: previous reply was only a partial paper. START OVER. '
+                    'Return ALL blocks: form 1–10, MCQ 11–14, map 15–20, Choose TWO 21–22, '
+                    'MCQ 23–26, matching 27–30, notes 31–40.\nPrevious errors:\n- '
+                    + err_lines
+                )
+                temp = 0.15
+        raw_paper = _call_openai_json(
+            system=sys_q, user=user_try, model=model, temperature=temp, timeout=240,
         )
-        raw_paper2 = _call_openai_json(
-            system=sys_q, user=repair, model=model, temperature=0.2, timeout=240,
-        )
-        if not isinstance(raw_paper2.get('parts'), list) or not raw_paper2.get('parts'):
-            raw_paper2 = dict(raw_paper2)
-            raw_paper2['parts'] = raw_paper['parts']
-        paper2 = _normalize_listening_payload(raw_paper2, difficulty=difficulty)
-        _postprocess_notes_like_mock(paper2['questions'])
-        errs2 = [
-            e for e in _validate_listening_quality({**paper2, 'parts': [
-                {'part': i, 'segments': [{'text': 'x' * 500} for _ in range(12)]} for i in range(1, 5)
-            ]})
+        if not isinstance(raw_paper.get('parts'), list) or not raw_paper.get('parts'):
+            raw_paper = dict(raw_paper)
+            raw_paper['parts'] = _listening_stub_parts()
+        try:
+            candidate = _normalize_listening_payload(raw_paper, difficulty=difficulty)
+            _postprocess_notes_like_mock(candidate['questions'])
+        except ValueError:
+            if not paper_errs:
+                paper_errs = ['OpenAI savol JSON yaroqsiz']
+            continue
+        errs = [
+            e for e in _validate_listening_quality({**candidate, 'parts': _listening_quality_stub_parts()})
             if not e.startswith('Part ')
         ]
-        if len(errs2) <= len(paper_errs):
-            paper, paper_errs = paper2, errs2
-        if paper_errs:
-            raise ValueError(
-                'Listening savol qog‘ozi sifati past (Tonacademy blueprint). '
-                + '; '.join(paper_errs[:4])
+        better = paper is None or len(errs) < len(paper_errs)
+        if not better and paper is not None and len(errs) == len(paper_errs):
+            better = (
+                _count_listening_mark_slots(candidate['questions'])
+                > _count_listening_mark_slots(paper['questions'])
             )
+        if better:
+            paper, paper_errs = candidate, errs
+        if not paper_errs:
+            break
+    if paper is None or paper_errs:
+        detail = '; '.join((paper_errs or ['noma’lum'])[:4])
+        raise ValueError(
+            'OpenAI to‘liq Listening qog‘ozini (≈40 ball, Tonacademy blueprint) bermadi. '
+            'Qayta urinib ko‘ring. Tafsilot: ' + detail
+        )
 
     # ——— Bosqich 2: script ———
     sys_s, user_s = _build_listening_script_prompt(
