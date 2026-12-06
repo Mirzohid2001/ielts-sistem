@@ -161,7 +161,7 @@ MANDATORY BLOCKS (~40 marks). Prefer multi-item / multi-blank rows where natural
    instruction: "Reading Passage 2 has seven paragraphs, A–G. Choose the correct heading…"
    items: seven {{"id":"14".."20","text":"Paragraph A"}} … G
    headings: ≥9 roman ids i,ii,… with full heading texts (include unused distractors)
-   matching_correct: complete for all seven
+   matching_correct: OBJECT map {{"14":"i","15":"ii",…,"20":"vii"}} — not a list
 
 4) Part2 Choose TWO — ONE mcq, order=21, part=2, group_title="Questions 21-22", max_choices=2
    instruction: "Choose TWO letters, A-E."
@@ -222,12 +222,13 @@ Return questions for Part 1 ONLY (orders 1–13):
 Return questions for Part 2 ONLY (orders 14–26):
 1) ONE: question_type="matching_headings", order=14, part=2, group_title="Questions 14-20"
    items: seven {"id":"14".."20","text":"Paragraph A"} … G
-   headings: ≥9 roman i–ix with full texts; matching_correct for all seven
+   headings: ≥9 roman i–ix with full texts
+   matching_correct: OBJECT map {{"14":"i","15":"ii",…}} — NOT a list
 2) ONE: question_type="mcq", order=21, part=2, group_title="Questions 21-22", max_choices=2
    options A–E with letter+text; correct_answers: two letters
 3) ONE: question_type="sentence_completion", order=23, part=2, group_title="Questions 23-26"
-   question_text: four sentences each with ___; correct_answers length 4
-   (put blanks in question_text, NOT only in items)
+   question_text: ONE string with four sentences each with ___ (NOT a JSON array)
+   correct_answers length 4
 """
     else:
         blocks = """
@@ -509,6 +510,17 @@ def _infer_question_type(row: dict, *, order: int) -> str:
     return ''
 
 
+def _coerce_question_text(row: dict) -> None:
+    """OpenAI ba’zan question_text ni list qilib beradi."""
+    raw = row.get('question_text')
+    if isinstance(raw, list):
+        row['question_text'] = '\n'.join(str(x).strip() for x in raw if str(x).strip())
+    elif raw is None:
+        row['question_text'] = ''
+    elif not isinstance(raw, str):
+        row['question_text'] = str(raw)
+
+
 def _heal_completion_text(row: dict, qt: str) -> None:
     """sentence_completion ba’zan blanklarni items[].text da beradi — question_text ga yig‘ish."""
     if qt not in (
@@ -516,6 +528,7 @@ def _heal_completion_text(row: dict, qt: str) -> None:
         'sentence_completion', 'table_completion',
     ):
         return
+    _coerce_question_text(row)
     text = str(row.get('question_text') or '')
     items_blob = _items_text_blob(row.get('items'))
     if _blank_count(text) < 3 and _blank_count(items_blob) >= 3:
@@ -534,17 +547,64 @@ def _heal_completion_text(row: dict, qt: str) -> None:
         row['question_text'] = f'{title}\n{bullets}' if title and '___' not in title else bullets
 
 
+def _item_id(it, fallback: int) -> str:
+    if isinstance(it, dict):
+        raw = it.get('id') if it.get('id') is not None else it.get('num')
+        if raw is not None and str(raw).strip():
+            return str(raw).strip()
+    return str(fallback)
+
+
+def _heal_matching_correct_map(row: dict) -> None:
+    """matching_correct list ["i","ii",…] → {"14":"i",…} dict."""
+    corr = row.get('matching_correct')
+    if isinstance(corr, dict) and corr:
+        # stringify keys
+        row['matching_correct'] = {
+            str(k).strip(): str(v).strip()
+            for k, v in corr.items()
+            if str(k).strip() and str(v).strip()
+        }
+        return
+    items = row.get('items') if isinstance(row.get('items'), list) else []
+    values: list[str] = []
+    if isinstance(corr, list):
+        values = [str(v).strip() for v in corr if str(v).strip()]
+    elif isinstance(corr, str) and corr.strip():
+        values = [p.strip() for p in re.split(r'[,;/]', corr) if p.strip()]
+    if not values:
+        return
+    keys = [_item_id(it, 14 + i) for i, it in enumerate(items)]
+    if not keys:
+        text = str(row.get('question_text') or '')
+        slot_nums = re.findall(r'\[(\d+)\]', text)
+        if slot_nums:
+            keys = slot_nums
+        else:
+            try:
+                start = int(row.get('order') or 1)
+            except (TypeError, ValueError):
+                start = 1
+            keys = [str(start + i) for i in range(len(values))]
+    if len(keys) < len(values):
+        try:
+            base = int(keys[-1]) + 1 if keys else 14
+        except ValueError:
+            base = 14
+        keys.extend(str(base + i) for i in range(len(values) - len(keys)))
+    row['matching_correct'] = {
+        keys[i]: values[i] for i in range(min(len(keys), len(values)))
+    }
+
+
 def _heal_matching_headings(row: dict) -> None:
-    """items yo‘q, matching_correct bor — Paragraph A–G items yasash."""
+    """items / matching_correct shaklini blueprintga keltirish."""
+    _heal_matching_correct_map(row)
     items = row.get('items') if isinstance(row.get('items'), list) else []
     corr = row.get('matching_correct') if isinstance(row.get('matching_correct'), dict) else {}
-    heads = row.get('headings') if isinstance(row.get('headings'), list) else []
     if len(items) >= 6:
         return
     keys = [str(k).strip() for k in corr.keys() if str(k).strip()]
-    if len(keys) < 6 and heads:
-        # ba’zan faqat headings + answers list
-        return
     if len(keys) < 6:
         return
     letters = 'ABCDEFG'
@@ -591,6 +651,10 @@ def _enrich_reading_questions(questions: list[dict]) -> list[dict]:
             qt = _infer_question_type(row, order=order)
             qt = aliases.get(qt, qt)
         row['question_type'] = qt
+        _coerce_question_text(row)
+        if qt in ('matching_headings', 'matching_info', 'matching_features',
+                  'matching_sentences', 'classification', 'summary_box'):
+            _heal_matching_correct_map(row)
         if qt == 'matching_headings':
             _heal_matching_headings(row)
         _heal_completion_text(row, qt)

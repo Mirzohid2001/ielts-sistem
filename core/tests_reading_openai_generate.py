@@ -316,6 +316,58 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
             self.assertGreaterEqual(len(out['questions']), 10)
             self.assertEqual(_validate_reading_quality(out), [])
 
+    def test_enrich_heals_matching_correct_list_and_text_list(self):
+        """Live gpt-4o: matching_correct as list; sentence question_text as list."""
+        healed = _enrich_reading_questions([
+            {
+                'order': 14, 'part': 2, 'question_type': 'matching_headings',
+                'items': [
+                    {'id': str(n), 'text': f'Paragraph {L}'}
+                    for n, L in enumerate('ABCDEFG', 14)
+                ],
+                'headings': [
+                    {'id': r, 'text': f'H {r}'}
+                    for r in ('i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix')
+                ],
+                'matching_correct': ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii'],
+            },
+            {
+                'order': 23, 'part': 2, 'question_type': 'sentence_completion',
+                'question_text': [
+                    '23. Cue is ___.',
+                    '24. Like ___.',
+                    '25. After ___.',
+                    '26. Predict ___.',
+                ],
+                'correct_answers': ['chemical', 'memory', 'starvation', 'flows'],
+            },
+        ])
+        h14 = healed[0]
+        self.assertIsInstance(h14['matching_correct'], dict)
+        self.assertEqual(h14['matching_correct']['14'], 'i')
+        self.assertEqual(h14['matching_correct']['20'], 'vii')
+        h23 = healed[1]
+        self.assertIsInstance(h23['question_text'], str)
+        self.assertGreaterEqual(h23['question_text'].count('___'), 4)
+        paper = {
+            'title': 'ListHeal',
+            'difficulty': 'medium',
+            'passages': _stub_passages(),
+            'questions': _sample_blueprint_paper()['questions'],
+        }
+        # inject live shapes into blueprint
+        for q in paper['questions']:
+            if q.get('order') == 14:
+                q['matching_correct'] = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii']
+            if q.get('order') == 23:
+                q['question_text'] = str(q['question_text']).splitlines()
+        norm = _normalize_raw_test(paper, difficulty='medium')
+        errs = [
+            e for e in _validate_reading_quality(norm)
+            if not e.startswith('Passage ')
+        ]
+        self.assertEqual(errs, [])
+
     def test_enrich_heals_live_openai_type_aliases_and_inference(self):
         """gpt-4o often omits question_type (Part1) or uses key 'type' (Part2)."""
         raw_qs = [
