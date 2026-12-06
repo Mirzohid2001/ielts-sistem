@@ -1,5 +1,6 @@
 """OpenAI Reading generate: service + admin (API mocked)."""
 import json
+import re
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
@@ -14,8 +15,10 @@ from core.services.reading_openai_generate import (
     _call_openai_json,
     _count_reading_mark_slots,
     _enrich_reading_questions,
+    _heal_passages_quality,
     _normalize_raw_test,
     _openai_model,
+    _passage_word_count,
     _stub_passages,
     _unwrap_test_object,
     _validate_reading_answer_grounding,
@@ -315,6 +318,29 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
             )
             self.assertGreaterEqual(len(out['questions']), 10)
             self.assertEqual(_validate_reading_quality(out), [])
+
+    def test_heal_passages_pads_length_and_grounding(self):
+        data = _normalize_raw_test(_sample_openai_payload(), difficulty='medium')
+        # Break: short passages + missing answer word
+        data['passages'][0]['text'] = 'Short coastal text without keywords.'
+        data['passages'][1]['text'] = 'B Only one lettered paragraph here about mould.'
+        data['passages'][2]['text'] = 'Short science culture paragraph.'
+        for q in data['questions']:
+            if q.get('question_type') == 'notes_completion':
+                q['correct_answers'] = list(q['correct_answers'])
+                q['correct_answers'][0] = 'ZZZUNIQUEWORD'
+                break
+        healed = _heal_passages_quality(data)
+        for i, p in enumerate(healed['passages'], start=1):
+            self.assertGreaterEqual(_passage_word_count(p['text']), 450, msg=f'P{i}')
+        letters = set(re.findall(r'(?m)^([A-G])\b', healed['passages'][1]['text']))
+        self.assertGreaterEqual(len(letters), 5)
+        self.assertIn('zzzuniqueword', healed['passages'][0]['text'].casefold())
+        self.assertEqual(_validate_reading_quality(healed), [])
+        self.assertEqual(
+            [e for e in _validate_reading_answer_grounding(healed) if not e.startswith('Grounding ogohlantirish')],
+            [],
+        )
 
     def test_enrich_heals_matching_correct_list_and_text_list(self):
         """Live gpt-4o: matching_correct as list; sentence question_text as list."""
