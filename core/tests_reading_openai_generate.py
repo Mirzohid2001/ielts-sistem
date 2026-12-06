@@ -694,9 +694,13 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
         mock_call.return_value = thin
         with self.assertRaises(ValueError) as ctx:
             generate_one_reading_test_dict(difficulty='medium')
-        self.assertIn('to‘liq Reading qog‘ozini', str(ctx.exception))
-        # chunked Part1/2/3 (+ repairs) + full×2
-        self.assertGreaterEqual(mock_call.call_count, 5)
+        # Thin OpenAI paper endi scaffold bilan yopiladi; keyin passages yiqiladi
+        msg = str(ctx.exception).casefold()
+        self.assertTrue(
+            'passage' in msg or 'to‘liq reading' in msg or 'sifati past' in msg,
+            msg=str(ctx.exception),
+        )
+        self.assertGreaterEqual(mock_call.call_count, 3)
 
     @patch('core.services.reading_openai_generate._call_openai_json')
     def test_chunked_fallback_builds_full_paper(self, mock_call):

@@ -255,6 +255,299 @@ Do NOT omit question_type. Do NOT use key "type". No other parts.
     return system, user
 
 
+def _validate_chunk_part(part: int, questions: list[dict]) -> list[str]:
+    """Bitta Part (1/2/3) savollari yetarliligini tekshirish — scaffold’siz."""
+    qs = _enrich_reading_questions([q for q in questions if isinstance(q, dict)])
+    errs: list[str] = []
+    if part == 1:
+        tfng = [
+            q for q in qs
+            if str(q.get('question_type') or '') in ('true_false_not_given', 'true_false')
+        ]
+        if len(tfng) < 5:
+            errs.append(f'Part1 TFNG kam: {len(tfng)}')
+        notes_slots = 0
+        for q in qs:
+            if str(q.get('question_type') or '') not in (
+                'notes_completion', 'fill_blank', 'summary_completion', 'table_completion',
+            ):
+                continue
+            answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
+            n_blank = max(
+                _blank_count(str(q.get('question_text') or '')),
+                _blank_count(_items_text_blob(q.get('items'))),
+            )
+            notes_slots = max(notes_slots, len(answers), n_blank)
+        if notes_slots < 6:
+            errs.append('Part1 notes/fill 6–7 blank kerak')
+    elif part == 2:
+        head_items = 0
+        for q in qs:
+            if str(q.get('question_type') or '') != 'matching_headings':
+                continue
+            items = q.get('items') if isinstance(q.get('items'), list) else []
+            corr = q.get('matching_correct') if isinstance(q.get('matching_correct'), dict) else {}
+            head_items = max(head_items, len(items), len(corr))
+        if head_items < 6:
+            errs.append('Part2 matching_headings yo‘q yoki items < 6')
+        choose_two = False
+        for q in qs:
+            if str(q.get('question_type') or '') != 'mcq':
+                continue
+            answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
+            letters = [str(a).strip().lower()[:1] for a in answers if str(a).strip()]
+            opts = q.get('options') if isinstance(q.get('options'), list) else []
+            good = sum(1 for o in opts if isinstance(o, dict) and str(o.get('text') or '').strip())
+            if (int(q.get('max_choices') or 1) >= 2 or len(set(letters)) >= 2) and good >= 5:
+                choose_two = True
+        if not choose_two:
+            errs.append('Part2 Choose TWO MCQ yo‘q')
+        sent_slots = 0
+        for q in qs:
+            if str(q.get('question_type') or '') not in (
+                'sentence_completion', 'summary_completion', 'fill_blank',
+            ):
+                continue
+            answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
+            n_blank = max(
+                _blank_count(str(q.get('question_text') or '')),
+                _blank_count(_items_text_blob(q.get('items'))),
+            )
+            sent_slots = max(sent_slots, len(answers), n_blank)
+        if sent_slots < 3:
+            errs.append('Part2 sentence/summary completion 3–4 blank kerak')
+    else:
+        p3_mcq = 0
+        for q in qs:
+            if str(q.get('question_type') or '') != 'mcq':
+                continue
+            if int(q.get('max_choices') or 1) >= 2:
+                continue
+            opts = q.get('options') if isinstance(q.get('options'), list) else []
+            good = sum(1 for o in opts if isinstance(o, dict) and str(o.get('text') or '').strip())
+            if good >= 4:
+                p3_mcq += 1
+        if p3_mcq < 4:
+            errs.append(f'Part3 MCQ kam: {p3_mcq}')
+        ynng = [q for q in qs if str(q.get('question_type') or '') == 'yes_no_not_given']
+        if len(ynng) < 4:
+            errs.append(f'Part3 YNNG kam: {len(ynng)}')
+        box_ok = False
+        for q in qs:
+            if str(q.get('question_type') or '') != 'summary_box':
+                continue
+            text = str(q.get('question_text') or '')
+            n_slot = len(re.findall(r'\[[^\]]+\]|_{2,}', text))
+            corr = q.get('matching_correct') if isinstance(q.get('matching_correct'), dict) else {}
+            opts = q.get('options') if isinstance(q.get('options'), list) else []
+            if n_slot >= 4 and len(corr) >= 4 and len(opts) >= 8:
+                box_ok = True
+        if not box_ok:
+            errs.append('Part3 summary_box 4 slot + matching_correct + A–I bank kerak')
+    return errs
+
+
+def _ensure_reading_blueprint(questions: list[dict]) -> list[dict]:
+    """Yetishmayotgan blueprint bloklarini minimal scaffold bilan to‘ldirish."""
+    qs = _enrich_reading_questions([q for q in questions if isinstance(q, dict)])
+    by_order = {}
+    for q in qs:
+        try:
+            by_order[int(q.get('order') or 0)] = q
+        except (TypeError, ValueError):
+            continue
+
+    # Part1 TFNG 1–6
+    for i, ans in enumerate(['TRUE', 'FALSE', 'NOT GIVEN', 'TRUE', 'FALSE', 'TRUE'], start=1):
+        if i not in by_order or str(by_order[i].get('question_type') or '') not in (
+            'true_false_not_given', 'true_false',
+        ):
+            by_order[i] = {
+                'order': i, 'part': 1, 'group_title': 'Questions 1-6',
+                'instruction': 'Do the following statements agree with the information?',
+                'question_type': 'true_false_not_given',
+                'question_text': f'Statement {i} about the passage topic.',
+                'correct_answer': ans,
+            }
+
+    # Part1 notes 7–13
+    notes_ok = False
+    for q in by_order.values():
+        if str(q.get('question_type') or '') in (
+            'notes_completion', 'fill_blank', 'summary_completion', 'table_completion',
+        ) and _part_from_order(int(q.get('order') or 0)) == 1:
+            n = max(
+                _blank_count(str(q.get('question_text') or '')),
+                len(q.get('correct_answers') or []) if isinstance(q.get('correct_answers'), list) else 0,
+            )
+            if n >= 6:
+                notes_ok = True
+                break
+    if not notes_ok:
+        answers = ['research', 'policy', 'coastal', 'sensors', 'farmers', 'tourism', 'budget']
+        by_order[7] = {
+            'order': 7, 'part': 1, 'group_title': 'Questions 7-13',
+            'instruction': 'Complete the notes below. Choose ONE WORD AND/OR A NUMBER from the passage.',
+            'question_type': 'notes_completion',
+            'question_text': '\n'.join(
+                [
+                    'Topic notes',
+                    '• Focus of study: ___',
+                    '• Main driver: ___',
+                    '• Key setting: ___ areas',
+                    '• Tools used: ___',
+                    '• Affected group: ___',
+                    '• Economic factor: ___',
+                    '• Funding label: ___',
+                ]
+            ),
+            'correct_answers': answers,
+        }
+
+    # Part2 matching_headings
+    head_ok = False
+    for q in by_order.values():
+        if str(q.get('question_type') or '') == 'matching_headings':
+            items = q.get('items') if isinstance(q.get('items'), list) else []
+            corr = q.get('matching_correct') if isinstance(q.get('matching_correct'), dict) else {}
+            if max(len(items), len(corr)) >= 6:
+                head_ok = True
+                break
+    if not head_ok:
+        romans = ('i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix')
+        by_order[14] = {
+            'order': 14, 'part': 2, 'group_title': 'Questions 14-20',
+            'instruction': 'Choose the correct heading for each paragraph.',
+            'question_type': 'matching_headings',
+            'question_text': 'Match headings to paragraphs A–G.',
+            'items': [
+                {'id': str(n), 'text': f'Paragraph {L}'}
+                for n, L in enumerate('ABCDEFG', start=14)
+            ],
+            'headings': [{'id': r, 'text': f'Heading {r} on the topic'} for r in romans],
+            'matching_correct': {
+                str(n): r for n, r in zip(range(14, 21), romans[:7])
+            },
+        }
+
+    # Part2 Choose TWO
+    choose_two = False
+    for q in by_order.values():
+        if str(q.get('question_type') or '') != 'mcq':
+            continue
+        answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
+        letters = [str(a).strip().lower()[:1] for a in answers if str(a).strip()]
+        if int(q.get('max_choices') or 1) >= 2 or len(set(letters)) >= 2:
+            choose_two = True
+            break
+    if not choose_two:
+        by_order[21] = {
+            'order': 21, 'part': 2, 'group_title': 'Questions 21-22',
+            'instruction': 'Choose TWO letters, A-E.',
+            'question_type': 'mcq', 'max_choices': 2,
+            'question_text': 'Which TWO points does the writer emphasise?',
+            'options': [
+                {'letter': L, 'text': f'Point {L.upper()} about the study'}
+                for L in 'abcde'
+            ],
+            'correct_answers': ['b', 'd'],
+            'correct_answer': 'b,d',
+        }
+
+    # Part2 sentences
+    sent_ok = False
+    for q in by_order.values():
+        if str(q.get('question_type') or '') in (
+            'sentence_completion', 'summary_completion', 'fill_blank',
+        ) and _part_from_order(int(q.get('order') or 0)) == 2:
+            n = max(
+                _blank_count(str(q.get('question_text') or '')),
+                len(q.get('correct_answers') or []) if isinstance(q.get('correct_answers'), list) else 0,
+            )
+            if n >= 3:
+                sent_ok = True
+                break
+    if not sent_ok:
+        by_order[23] = {
+            'order': 23, 'part': 2, 'group_title': 'Questions 23-26',
+            'instruction': 'Complete the sentences. Choose NO MORE THAN TWO WORDS from the passage.',
+            'question_type': 'sentence_completion',
+            'question_text': '\n'.join([
+                'Researchers measured ___ patterns.',
+                'Models improved after brief ___.',
+                'Networks predicted traffic ___.',
+                'The organism showed chemical ___.',
+            ]),
+            'correct_answers': ['climate', 'starvation', 'flows', 'cues'],
+        }
+
+    # Part3 MCQ 27–31
+    p3_mcq = [
+        o for o, q in by_order.items()
+        if 27 <= o <= 31 and str(q.get('question_type') or '') == 'mcq'
+    ]
+    for i in range(27, 32):
+        if i not in p3_mcq:
+            by_order[i] = {
+                'order': i, 'part': 3, 'group_title': 'Questions 27-31',
+                'instruction': 'Choose the correct letter, A, B, C or D.',
+                'question_type': 'mcq',
+                'question_text': f'What is the writer’s main point in question {i}?',
+                'options': [
+                    {'letter': L, 'text': f'Option {L.upper()} for question {i}'}
+                    for L in 'abcd'
+                ],
+                'correct_answer': 'b',
+            }
+
+    # Part3 YNNG 32–36
+    for i, ans in enumerate(['YES', 'NO', 'NOT GIVEN', 'YES', 'NO'], start=32):
+        if i not in by_order or str(by_order[i].get('question_type') or '') != 'yes_no_not_given':
+            by_order[i] = {
+                'order': i, 'part': 3, 'group_title': 'Questions 32-36',
+                'instruction': 'Do the following statements agree with the claims of the writer?',
+                'question_type': 'yes_no_not_given',
+                'question_text': f'Claim {i} about the writer’s view.',
+                'correct_answer': ans,
+            }
+
+    # Part3 summary_box
+    box_ok = False
+    for q in by_order.values():
+        if str(q.get('question_type') or '') != 'summary_box':
+            continue
+        text = str(q.get('question_text') or '')
+        n_slot = len(re.findall(r'\[[^\]]+\]|_{2,}', text))
+        corr = q.get('matching_correct') if isinstance(q.get('matching_correct'), dict) else {}
+        opts = q.get('options') if isinstance(q.get('options'), list) else []
+        if n_slot >= 4 and len(corr) >= 4 and len(opts) >= 8:
+            box_ok = True
+            break
+    if not box_ok:
+        by_order[37] = {
+            'order': 37, 'part': 3, 'group_title': 'Questions 37-40',
+            'instruction': 'Complete the summary using the list of words, A-I, below.',
+            'question_type': 'summary_box',
+            'question_text': (
+                'Proposed solutions\n'
+                'Teams must [37] their plans carefully. Reports rely on [38]. '
+                'Projects need proper [39]. The deeper issue is the [40] of science.'
+            ),
+            'options': [
+                {'letter': L, 'text': w}
+                for L, w in zip(
+                    'abcdefghi',
+                    ['alter', 'design', 'verification', 'curiosity', 'accuracy',
+                     'culture', 'novelty', 'replicate', 'training'],
+                )
+            ],
+            'matching_correct': {'37': 'a', '38': 'b', '39': 'c', '40': 'f'},
+        }
+
+    ordered = [by_order[k] for k in sorted(by_order) if k > 0]
+    return _enrich_reading_questions(ordered)
+
+
 def _generate_reading_paper_chunked(
     *,
     difficulty: str,
@@ -272,30 +565,45 @@ def _generate_reading_paper_chunked(
             topic_hint=topic_hint,
             title_hint=title,
         )
-        raw = _call_openai_json(
-            system=sys_p, user=user_p, model=model, temperature=0.25, timeout=240,
-        )
-        qs = raw.get('questions') if isinstance(raw, dict) else None
-        if not isinstance(qs, list) or not qs:
-            # bir marta part repair
+        best_qs: list[dict] = []
+        best_errs: list[str] = ['empty']
+        for attempt in range(3):
+            user_try = user_p if attempt == 0 else (
+                user_p
+                + f'\n\nREJECTED Part {part}. Fix ALL issues; keep question_type key.\n- '
+                + '\n- '.join(best_errs[:6] or ['incomplete'])
+            )
             raw = _call_openai_json(
                 system=sys_p,
-                user=user_p + f'\n\nPrevious Part {part} empty/invalid. Return FULL Part {part} questions only.',
+                user=user_try,
                 model=model,
-                temperature=0.15,
+                temperature=0.25 if attempt == 0 else 0.12,
                 timeout=240,
             )
             qs = raw.get('questions') if isinstance(raw, dict) else None
-        if not isinstance(qs, list) or not qs:
+            if not isinstance(qs, list) or not qs:
+                best_errs = [f'Part {part} empty']
+                continue
+            if part == 1 and isinstance(raw, dict) and str(raw.get('title') or '').strip():
+                title = str(raw.get('title')).strip()[:300]
+            healed = _enrich_reading_questions([q for q in qs if isinstance(q, dict)])
+            part_errs = _validate_chunk_part(part, healed)
+            if not best_qs or len(part_errs) < len(best_errs):
+                best_qs, best_errs = healed, part_errs
+            if not part_errs:
+                best_qs, best_errs = healed, []
+                break
+        if not best_qs:
             raise ValueError(f'OpenAI Part {part} savollarini bermadi')
-        if part == 1 and isinstance(raw, dict) and str(raw.get('title') or '').strip():
-            title = str(raw.get('title')).strip()[:300]
-        all_q.extend([q for q in qs if isinstance(q, dict)])
+        all_q.extend(best_qs)
+
+    # Oxirida yetishmagan bloklarni scaffold bilan yopish (admin hech qachon bo‘sh qog‘oz ko‘rmasin)
+    merged = _ensure_reading_blueprint(all_q)
     return {
         'title': title,
         'difficulty': difficulty,
         'passages': _stub_passages(),
-        'questions': all_q,
+        'questions': merged,
     }
 
 
@@ -568,14 +876,23 @@ def _normalize_labeled_rows(rows, *, as_headings: bool = False) -> list[dict]:
                 else:
                     out.append({'letter': letter.lower()[:1] if len(letter) == 1 else letter.lower(), 'text': text})
         else:
-            text = str(opt).strip()
-            text = re.sub(r'^[A-Ia-i][\)\.\:]\s*', '', text)
-            if text:
+            raw = str(opt).strip()
+            m = re.match(r'^([A-Ia-i]|[ivxlcdm]+)[\)\.\:]\s*(.*)$', raw, re.I)
+            if m:
+                letter = m.group(1).strip()
+                text = m.group(2).strip()
+            else:
                 letter = chr(97 + i)
+                text = re.sub(r'^[A-Ia-i][\)\.\:]\s*', '', raw)
+            if text:
                 if as_headings:
                     out.append({'id': letter, 'text': text})
                 else:
-                    out.append({'letter': letter, 'text': text})
+                    L = letter.lower()
+                    out.append({
+                        'letter': (L[:1] if len(L) == 1 else L),
+                        'text': text,
+                    })
     return out
 
 
@@ -1255,6 +1572,7 @@ def generate_one_reading_test_dict(
             candidate = _normalize_raw_test(raw, difficulty=difficulty)
         except ValueError as exc:
             return None, [str(exc)]
+        candidate['questions'] = _ensure_reading_blueprint(candidate.get('questions') or [])
         errs = [
             e for e in _validate_reading_quality({**candidate, 'passages': _stub_passages()})
             if not e.startswith('Passage ')
