@@ -88,7 +88,10 @@ class ReadingOpenAIGenerateForm(forms.Form):
         max_value=5,
         initial=1,
         label='Testlar soni',
-        help_text='1–5 ta. Har biri alohida OpenAI so‘rovi (3 passage ≈ 40 savol).',
+        help_text=(
+            '1–5 ta. Har biri alohida OpenAI so‘rovi (~3–6 daqiqa). '
+            'Avval 1 ta bilan sinang; 5 ta test nginx timeout (10 daq) ga urilishi mumkin.'
+        ),
         widget=forms.NumberInput(attrs={'class': 'rpi-select', 'min': 1, 'max': 5}),
     )
     question_types = forms.MultipleChoiceField(

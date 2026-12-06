@@ -44,13 +44,23 @@ def _openai_model() -> str:
     )
 
 
+def _openai_timeout_seconds(default: int = 300) -> int:
+    raw = os.environ.get('OPENAI_READING_TIMEOUT', '').strip()
+    if not raw:
+        return default
+    try:
+        return max(60, min(600, int(raw)))
+    except ValueError:
+        return default
+
+
 def _call_openai_json(
     *,
     system: str,
     user: str,
     model: str = '',
     temperature: float = 0.45,
-    timeout: int = 180,
+    timeout: int = 0,
 ) -> dict:
     """OpenAI Chat Completions → JSON object (writing feedback parseriga bog‘lanmaydi)."""
     api_key = os.environ.get('OPENAI_API_KEY', '').strip()
@@ -58,6 +68,7 @@ def _call_openai_json(
         raise ValueError('OPENAI_API_KEY topilmadi. .env ga kalit qo‘ying.')
     endpoint = os.environ.get('OPENAI_API_URL', 'https://api.openai.com/v1/chat/completions').strip()
     model_name = (model or _openai_model()).strip()
+    wait = int(timeout) if timeout and timeout > 0 else _openai_timeout_seconds()
     body = {
         'model': model_name,
         'response_format': {'type': 'json_object'},
@@ -78,13 +89,24 @@ def _call_openai_json(
         method='POST',
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with urllib.request.urlopen(req, timeout=wait) as resp:
             raw = json.loads(resp.read().decode('utf-8'))
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode('utf-8', errors='ignore')
         raise ValueError(f"OpenAI xatosi: {detail or exc.reason}") from exc
+    except TimeoutError as exc:
+        raise ValueError(
+            'OpenAI javobi timed out. 1 ta test bilan qayta urinib ko‘ring '
+            '(5 ta test 15–25 daqiqa / nginx limiti oshishi mumkin).'
+        ) from exc
     except urllib.error.URLError as exc:
-        raise ValueError(f"OpenAI bilan aloqa bo‘lmadi: {exc.reason}") from exc
+        reason = str(getattr(exc, 'reason', '') or exc)
+        if 'timed out' in reason.casefold() or 'timeout' in reason.casefold():
+            raise ValueError(
+                'OpenAI javobi timed out. 1 ta test bilan qayta urinib ko‘ring '
+                '(5 ta test juda uzoq — nginx/proxy 10 daqiqada uzishi mumkin).'
+            ) from exc
+        raise ValueError(f"OpenAI bilan aloqa bo‘lmadi: {reason}") from exc
 
     try:
         choice0 = raw['choices'][0]
@@ -612,7 +634,7 @@ def _generate_reading_paper_chunked(
         )
         best_qs: list[dict] = []
         best_errs: list[str] = ['empty']
-        for attempt in range(3):
+        for attempt in range(2):
             user_try = user_p if attempt == 0 else (
                 user_p
                 + f'\n\nREJECTED Part {part}. Fix ALL issues; keep question_type key.\n- '
@@ -623,7 +645,7 @@ def _generate_reading_paper_chunked(
                 user=user_try,
                 model=model,
                 temperature=0.25 if attempt == 0 else 0.12,
-                timeout=240,
+                timeout=_openai_timeout_seconds(300),
             )
             qs = raw.get('questions') if isinstance(raw, dict) else None
             if not isinstance(qs, list) or not qs:
@@ -1639,34 +1661,20 @@ def generate_one_reading_test_dict(
     except ValueError as exc:
         paper_errs = [str(exc)]
 
-    # Full-paper fallback/repair if chunked still incomplete
-    if paper_errs:
-        for attempt in range(2):
-            user_try = user_q if attempt == 0 else (
-                user_q
-                + '\n\nREJECTED. Return COMPLETE 40-mark questions JSON (all 8 blocks).\n'
-                'EVERY question MUST have question_type (not type).\n- '
-                + '\n- '.join(paper_errs[:6] or ['incomplete'])
-            )
-            raw_paper = _call_openai_json(
-                system=sys_q,
-                user=user_try,
-                model=model,
-                temperature=0.3 if attempt == 0 else 0.15,
-                timeout=240,
-            )
-            candidate, errs = _try_normalize_paper(raw_paper)
-            if candidate is None:
-                if not paper_errs:
-                    paper_errs = errs or ['OpenAI savol JSON yaroqsiz']
-                continue
-            if paper is None or len(errs) < len(paper_errs):
-                paper, paper_errs = candidate, errs
-            elif paper is not None and len(errs) == len(paper_errs):
-                if _count_reading_mark_slots(candidate['questions']) > _count_reading_mark_slots(paper['questions']):
-                    paper, paper_errs = candidate, errs
-            if not paper_errs:
-                break
+    # Full-paper fallback faqat chunked umuman bermasa (vaqt tejash)
+    if paper is None:
+        raw_paper = _call_openai_json(
+            system=sys_q,
+            user=user_q
+            + '\n\nReturn COMPLETE 40-mark questions JSON (all 8 blocks).\n'
+            'EVERY question MUST have question_type (not type).',
+            model=model,
+            temperature=0.25,
+            timeout=_openai_timeout_seconds(300),
+        )
+        candidate, errs = _try_normalize_paper(raw_paper)
+        if candidate is not None:
+            paper, paper_errs = candidate, errs
 
     # Oxirgi himoya: scaffold yana bir marta — MCQ/summary_box bo‘sh qolmasin
     if paper is not None:
@@ -1685,68 +1693,29 @@ def generate_one_reading_test_dict(
             + ' [rev:blueprint-mcq-fix]'
         )
 
-    # ——— Bosqich 2: passages (uzunlik + grounding — bir necha repair) ———
+    # ——— Bosqich 2: 1× passages + deterministic heal (tezroq, timeout kam) ———
     sys_p, user_p = _build_reading_passages_prompt(
         difficulty=difficulty, paper=paper, topic_hint=topic_hint,
     )
-
-    def _eval_passages(passages: list) -> tuple[dict, list[str]]:
-        payload = {
-            'title': paper['title'],
-            'difficulty': paper['difficulty'],
-            'passages': passages,
-            'questions': paper['questions'],
-        }
-        normalized = _normalize_raw_test(payload, difficulty=difficulty)
-        q_errs = _validate_reading_quality(normalized)
-        g_errs = [
-            e for e in _validate_reading_answer_grounding(normalized)
-            if not e.startswith('Grounding ogohlantirish')
-        ]
-        return normalized, q_errs + g_errs
-
-    best_data = None
-    best_errs: list[str] = ['passages yo‘q']
-    repair_hint = ''
-    for attempt in range(2):
-        user_try = user_p if not repair_hint else (
-            user_p
-            + '\n\nREJECTED passages — rewrite ALL 3.\n'
-            'Each passage MUST be ≥550 words (≥3600 characters).\n'
-            'Embed every fill/notes/sentence/summary answer word LITERALLY '
-            '(P1←Q1–13, P2←Q14–26, P3←Q27–40). Passage 2 needs A–G lettered paragraphs.\n- '
-            + repair_hint
-        )
-        raw_pass = _call_openai_json(
-            system=sys_p,
-            user=user_try,
-            model=model,
-            temperature=0.4 if attempt == 0 else 0.32,
-            timeout=240,
-        )
-        passages = raw_pass.get('passages') if isinstance(raw_pass, dict) else None
-        if not isinstance(passages, list) or len(passages) < 3:
-            repair_hint = 'Return exactly 3 passages with full Academic text (not stubs).'
-            continue
-        candidate, errs = _eval_passages(passages)
-        if best_data is None or len(errs) < len(best_errs):
-            best_data, best_errs = candidate, errs
-        if not errs:
-            return candidate
-        passage_fixable = [
-            e for e in errs
-            if e.startswith('Passage ') or e.startswith('Grounding:')
-        ]
-        other = [e for e in errs if e not in passage_fixable]
-        if other:
-            raise ValueError('Reading sifati past: ' + '; '.join(other[:4]))
-        repair_hint = '\n- '.join(passage_fixable[:8] or ['too short / ungrounded'])
-
-    if best_data is None:
+    raw_pass = _call_openai_json(
+        system=sys_p,
+        user=user_p,
+        model=model,
+        temperature=0.4,
+        timeout=_openai_timeout_seconds(300),
+    )
+    passages = raw_pass.get('passages') if isinstance(raw_pass, dict) else None
+    if not isinstance(passages, list) or len(passages) < 3:
         raise ValueError('Reading 3 ta passage qaytarmadi')
 
-    # Deterministic heal: length + A–G + answer words (OpenAI thin/ungrounded bo‘lsa)
-    healed = _heal_passages_quality(best_data)
+    data = {
+        'title': paper['title'],
+        'difficulty': paper['difficulty'],
+        'passages': passages,
+        'questions': paper['questions'],
+    }
+    data = _normalize_raw_test(data, difficulty=difficulty)
+    healed = _heal_passages_quality(data)
     healed = _normalize_raw_test(healed, difficulty=difficulty)
     q_errs = _validate_reading_quality(healed)
     g_errs = [
@@ -1787,13 +1756,20 @@ def generate_reading_tests_with_openai(
 
     created: list[Test] = []
     for i in range(1, n + 1):
-        raw = generate_one_reading_test_dict(
-            difficulty=difficulty,
-            question_types=types,
-            topic_hint=topic_hint,
-            index=i,
-            total=n,
-        )
+        try:
+            raw = generate_one_reading_test_dict(
+                difficulty=difficulty,
+                question_types=types,
+                topic_hint=topic_hint,
+                index=i,
+                total=n,
+            )
+        except ValueError as exc:
+            if created:
+                raise ValueError(
+                    f'{len(created)} ta test yaratildi, {i}-chida to‘xtadi: {exc}'
+                ) from exc
+            raise
         batch = persist_imported_tests(
             [raw],
             category=category,
