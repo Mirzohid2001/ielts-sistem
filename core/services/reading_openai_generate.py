@@ -430,6 +430,34 @@ def _ensure_reading_blueprint(questions: list[dict]) -> list[dict]:
             },
         }
 
+    def _mcq_option_texts(q: dict) -> int:
+        opts = q.get('options') if isinstance(q.get('options'), list) else []
+        return sum(1 for o in opts if isinstance(o, dict) and str(o.get('text') or '').strip())
+
+    def _fill_mcq_options(q: dict, *, need: int, stem: str) -> None:
+        letters = 'abcde' if need >= 5 else 'abcd'
+        q['options'] = [
+            {'letter': L, 'text': f'{stem} option {L.upper()}'}
+            for L in letters[:need]
+        ]
+
+    # Barcha MCQ: variant matnlari yetarli bo‘lsin
+    for order, q in list(by_order.items()):
+        if str(q.get('question_type') or '') != 'mcq':
+            continue
+        try:
+            mc = int(q.get('max_choices') or 1)
+        except (TypeError, ValueError):
+            mc = 1
+        answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
+        letters = [str(a).strip().lower()[:1] for a in answers if str(a).strip()]
+        if mc < 2 and len(set(letters)) >= 2:
+            mc = 2
+            q['max_choices'] = 2
+        need = 5 if mc >= 2 else 4
+        if _mcq_option_texts(q) < need:
+            _fill_mcq_options(q, need=need, stem=f'Q{order}')
+
     # Part2 Choose TWO
     choose_two = False
     for q in by_order.values():
@@ -437,7 +465,8 @@ def _ensure_reading_blueprint(questions: list[dict]) -> list[dict]:
             continue
         answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
         letters = [str(a).strip().lower()[:1] for a in answers if str(a).strip()]
-        if int(q.get('max_choices') or 1) >= 2 or len(set(letters)) >= 2:
+        mc = int(q.get('max_choices') or 1)
+        if (mc >= 2 or len(set(letters)) >= 2) and _mcq_option_texts(q) >= 5:
             choose_two = True
             break
     if not choose_two:
@@ -481,13 +510,16 @@ def _ensure_reading_blueprint(questions: list[dict]) -> list[dict]:
             'correct_answers': ['climate', 'starvation', 'flows', 'cues'],
         }
 
-    # Part3 MCQ 27–31
-    p3_mcq = [
-        o for o, q in by_order.items()
-        if 27 <= o <= 31 and str(q.get('question_type') or '') == 'mcq'
-    ]
+    # Part3 MCQ 27–31 (yo‘q yoki variantlari bo‘sh bo‘lsa — almashtirish)
     for i in range(27, 32):
-        if i not in p3_mcq:
+        q = by_order.get(i)
+        need_new = (
+            q is None
+            or str(q.get('question_type') or '') != 'mcq'
+            or int(q.get('max_choices') or 1) >= 2
+            or _mcq_option_texts(q) < 4
+        )
+        if need_new:
             by_order[i] = {
                 'order': i, 'part': 3, 'group_title': 'Questions 27-31',
                 'instruction': 'Choose the correct letter, A, B, C or D.',
@@ -511,19 +543,32 @@ def _ensure_reading_blueprint(questions: list[dict]) -> list[dict]:
                 'correct_answer': ans,
             }
 
-    # Part3 summary_box
-    box_ok = False
-    for q in by_order.values():
-        if str(q.get('question_type') or '') != 'summary_box':
-            continue
+    # Part3 summary_box — har doim to‘liq slot+bank+matching
+    def _summary_box_ok(q: dict) -> bool:
         text = str(q.get('question_text') or '')
         n_slot = len(re.findall(r'\[[^\]]+\]|_{2,}', text))
         corr = q.get('matching_correct') if isinstance(q.get('matching_correct'), dict) else {}
         opts = q.get('options') if isinstance(q.get('options'), list) else []
-        if n_slot >= 4 and len(corr) >= 4 and len(opts) >= 8:
-            box_ok = True
-            break
-    if not box_ok:
+        heads = q.get('headings') if isinstance(q.get('headings'), list) else []
+        good_opts = sum(
+            1 for o in opts
+            if (isinstance(o, dict) and str(o.get('text') or '').strip()) or (not isinstance(o, dict) and str(o).strip())
+        )
+        good_heads = sum(
+            1 for h in heads
+            if (isinstance(h, dict) and str(h.get('text') or '').strip()) or (not isinstance(h, dict) and str(h).strip())
+        )
+        return n_slot >= 4 and len(corr) >= 4 and (good_opts >= 8 or good_heads >= 8)
+
+    # eski/yaroqsiz summary_box larni olib tashlash
+    for order, q in list(by_order.items()):
+        if str(q.get('question_type') or '') == 'summary_box' and not _summary_box_ok(q):
+            by_order.pop(order, None)
+
+    if not any(
+        str(q.get('question_type') or '') == 'summary_box' and _summary_box_ok(q)
+        for q in by_order.values()
+    ):
         by_order[37] = {
             'order': 37, 'part': 3, 'group_title': 'Questions 37-40',
             'instruction': 'Complete the summary using the list of words, A-I, below.',

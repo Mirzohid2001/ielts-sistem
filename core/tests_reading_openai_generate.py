@@ -15,6 +15,7 @@ from core.services.reading_openai_generate import (
     _call_openai_json,
     _count_reading_mark_slots,
     _enrich_reading_questions,
+    _ensure_reading_blueprint,
     _heal_passages_quality,
     _normalize_raw_test,
     _openai_model,
@@ -318,6 +319,34 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
             )
             self.assertGreaterEqual(len(out['questions']), 10)
             self.assertEqual(_validate_reading_quality(out), [])
+
+    def test_ensure_blueprint_fixes_empty_mcq_and_summary_box(self):
+        """Admin xatosi: summary_box + MCQ variant matnlari — scaffold to‘ldirsin."""
+        broken = _sample_blueprint_paper()['questions']
+        for q in broken:
+            if q.get('question_type') == 'mcq':
+                q['options'] = [{'A': ''}, {'B': ''}, {'C': ''}, {'D': ''}]
+            if q.get('question_type') == 'summary_box':
+                q['question_text'] = 'No slots here'
+                q['options'] = []
+                q['matching_correct'] = []
+        fixed = _ensure_reading_blueprint(broken)
+        errs = [
+            e for e in _validate_reading_quality(
+                {'passages': _stub_passages(), 'questions': fixed}
+            )
+            if not e.startswith('Passage ')
+        ]
+        self.assertEqual(errs, [])
+        mcq = [q for q in fixed if q.get('question_type') == 'mcq']
+        self.assertTrue(all(
+            sum(1 for o in (q.get('options') or []) if isinstance(o, dict) and o.get('text'))
+            >= (5 if int(q.get('max_choices') or 1) >= 2 else 4)
+            for q in mcq
+        ))
+        boxes = [q for q in fixed if q.get('question_type') == 'summary_box']
+        self.assertTrue(boxes)
+        self.assertGreaterEqual(len(re.findall(r'\[[^\]]+\]', boxes[0]['question_text'])), 4)
 
     def test_heal_passages_pads_length_and_grounding(self):
         data = _normalize_raw_test(_sample_openai_payload(), difficulty='medium')
