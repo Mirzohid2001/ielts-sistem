@@ -87,24 +87,32 @@ def _call_openai_json(
         raise ValueError(f"OpenAI bilan aloqa bo‘lmadi: {exc.reason}") from exc
 
     try:
-        content = raw['choices'][0]['message']['content']
+        choice0 = raw['choices'][0]
+        content = choice0['message']['content']
+        finish = str(choice0.get('finish_reason') or '')
     except (KeyError, IndexError, TypeError) as exc:
         raise ValueError('OpenAI javob formati noto‘g‘ri') from exc
 
     if isinstance(content, dict):
-        return content
-    text = (content or '').strip()
-    if not text:
-        raise ValueError('OpenAI bo‘sh javob qaytardi')
-    fence = _JSON_FENCE_RE.match(text)
-    if fence:
-        text = fence.group(1).strip()
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError as exc:
-        raise ValueError('OpenAI JSON qaytarmadi') from exc
-    if not isinstance(data, dict):
-        raise ValueError('OpenAI JSON object emas')
+        data = content
+    else:
+        text = (content or '').strip()
+        if not text:
+            raise ValueError('OpenAI bo‘sh javob qaytardi')
+        fence = _JSON_FENCE_RE.match(text)
+        if fence:
+            text = fence.group(1).strip()
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as exc:
+            hint = ' (javob kesilgan — max_tokens)' if finish == 'length' else ''
+            raise ValueError(f'OpenAI JSON qaytarmadi{hint}') from exc
+        if not isinstance(data, dict):
+            raise ValueError('OpenAI JSON object emas')
+    if finish == 'length':
+        # Caller repair qilishi mumkin; flag saqlaymiz
+        data = dict(data)
+        data['_truncated'] = True
     return data
 
 
@@ -183,6 +191,107 @@ sentence_completion, summary_completion, yes_no_not_given, summary_box.
 Every MCQ must include full option texts. Answers must be determinable from a future passage.
 """
     return system, user
+
+
+def _build_reading_part_questions_prompt(
+    *,
+    part: int,
+    difficulty: str,
+    topic_hint: str = '',
+    title_hint: str = '',
+) -> tuple[str, str]:
+    """Bitta Reading part (1/2/3) savollari — kichik JSON, truncatsiya kam."""
+    topic_line = (topic_hint or '').strip() or 'original Academic IELTS topic'
+    title_line = (title_hint or '').strip() or 'match the topic'
+    system = (
+        'You are a Cambridge IELTS Academic Reading item writer. '
+        'Return ONLY valid JSON with key "questions". No passages.'
+    )
+    if part == 1:
+        blocks = """
+Return questions for Part 1 ONLY (orders 1–13):
+1) SIX true_false_not_given, orders 1–6, part=1, group_title="Questions 1-6"
+   correct_answer: TRUE|FALSE|NOT GIVEN
+2) ONE notes_completion, order=7, part=1, group_title="Questions 7-13"
+   question_text with exactly 7 ___ blanks; correct_answers length 7
+"""
+    elif part == 2:
+        blocks = """
+Return questions for Part 2 ONLY (orders 14–26):
+1) ONE matching_headings, order=14, part=2, group_title="Questions 14-20"
+   items: seven {"id":"14".."20","text":"Paragraph A"} … G
+   headings: ≥9 roman i–ix with full texts; matching_correct for all seven
+2) ONE mcq, order=21, part=2, group_title="Questions 21-22", max_choices=2
+   options A–E; correct_answers: two letters
+3) ONE sentence_completion, order=23, part=2, group_title="Questions 23-26"
+   four sentences with ___; correct_answers length 4
+"""
+    else:
+        blocks = """
+Return questions for Part 3 ONLY (orders 27–40):
+1) FIVE mcq, orders 27–31, part=3, group_title="Questions 27-31"
+   each: 4 options A–D with full texts; correct_answer letter
+2) FIVE yes_no_not_given, orders 32–36, part=3, group_title="Questions 32-36"
+   correct_answer: YES|NO|NOT GIVEN
+3) ONE summary_box, order=37, part=3, group_title="Questions 37-40"
+   question_text with [37][38][39][40]; options A–I words;
+   matching_correct for 37–40
+"""
+    user = f"""Create Part {part} questions only.
+
+Difficulty: {difficulty}
+Topic: {topic_line}
+Paper title hint: {title_line}
+
+Return JSON: {{ "questions": [ ... ] }}
+{blocks}
+Every question needs instruction + group_title. No other parts.
+"""
+    return system, user
+
+
+def _generate_reading_paper_chunked(
+    *,
+    difficulty: str,
+    topic_hint: str = '',
+    model: str = '',
+) -> dict:
+    """Part1+Part2+Part3 alohida API — to‘liq 40 ball ishonchliroq."""
+    model = (model or _openai_model()).strip()
+    title = 'OpenAI Reading Practice'
+    all_q: list[dict] = []
+    for part in (1, 2, 3):
+        sys_p, user_p = _build_reading_part_questions_prompt(
+            part=part,
+            difficulty=difficulty,
+            topic_hint=topic_hint,
+            title_hint=title,
+        )
+        raw = _call_openai_json(
+            system=sys_p, user=user_p, model=model, temperature=0.25, timeout=240,
+        )
+        qs = raw.get('questions') if isinstance(raw, dict) else None
+        if not isinstance(qs, list) or not qs:
+            # bir marta part repair
+            raw = _call_openai_json(
+                system=sys_p,
+                user=user_p + f'\n\nPrevious Part {part} empty/invalid. Return FULL Part {part} questions only.',
+                model=model,
+                temperature=0.15,
+                timeout=240,
+            )
+            qs = raw.get('questions') if isinstance(raw, dict) else None
+        if not isinstance(qs, list) or not qs:
+            raise ValueError(f'OpenAI Part {part} savollarini bermadi')
+        if part == 1 and isinstance(raw, dict) and str(raw.get('title') or '').strip():
+            title = str(raw.get('title')).strip()[:300]
+        all_q.extend([q for q in qs if isinstance(q, dict)])
+    return {
+        'title': title,
+        'difficulty': difficulty,
+        'passages': _stub_passages(),
+        'questions': all_q,
+    }
 
 
 def _build_reading_passages_prompt(
@@ -775,6 +884,7 @@ def generate_one_reading_test_dict(
     model = _openai_model()
 
     # ——— Bosqich 1: savol qog‘ozi ———
+    # Avval bitta to‘liq JSON; muvaffaqiyatsiz bo‘lsa Part1/2/3 alohida (ishonchliroq)
     sys_q, user_q = _build_reading_questions_prompt(
         difficulty=difficulty,
         topic_hint=topic_hint,
@@ -783,58 +893,62 @@ def generate_one_reading_test_dict(
     )
     paper = None
     paper_errs: list[str] = []
-    # 1 asosiy + 2 repair (qisqa/truncated JSON uchun)
-    for attempt in range(3):
-        if attempt == 0:
-            user_try = user_q
-            temp = 0.3
-        else:
-            err_lines = '\n- '.join(paper_errs[:6] or ['incomplete paper'])
-            if attempt == 1:
-                user_try = (
-                    user_q
-                    + '\n\nREJECTED. Fix ALL issues and return the COMPLETE 40-mark questions JSON '
-                    '(all 8 blocks). Do NOT return a short sample.\n- '
-                    + err_lines
-                )
-                temp = 0.2
-            else:
-                user_try = (
-                    user_q
-                    + '\n\nCRITICAL: previous reply had only a partial paper. '
-                    'START OVER. Return ALL mandatory blocks in one JSON: '
-                    'TFNG 1–6, notes 7–13 (7 blanks), matching_headings 14–20 (7 items), '
-                    'Choose TWO 21–22, sentence_completion 23–26, MCQ 27–31, YNNG 32–36, '
-                    'summary_box 37–40. Target ~40 mark slots.\nPrevious errors:\n- '
-                    + err_lines
-                )
-                temp = 0.15
-        raw_paper = _call_openai_json(
-            system=sys_q, user=user_try, model=model, temperature=temp, timeout=240,
-        )
-        if not isinstance(raw_paper.get('passages'), list) or not raw_paper.get('passages'):
-            raw_paper = dict(raw_paper)
-            raw_paper['passages'] = _stub_passages()
+
+    def _try_normalize_paper(raw: dict) -> tuple[dict | None, list[str]]:
+        raw = dict(raw)
+        if not isinstance(raw.get('passages'), list) or not raw.get('passages'):
+            raw['passages'] = _stub_passages()
         try:
-            candidate = _normalize_raw_test(raw_paper, difficulty=difficulty)
-        except ValueError:
-            if not paper_errs:
-                paper_errs = ['OpenAI savol JSON yaroqsiz']
-            continue
+            candidate = _normalize_raw_test(raw, difficulty=difficulty)
+        except ValueError as exc:
+            return None, [str(exc)]
         errs = [
             e for e in _validate_reading_quality({**candidate, 'passages': _stub_passages()})
             if not e.startswith('Passage ')
         ]
-        better = paper is None or len(errs) < len(paper_errs)
-        if not better and paper is not None and len(errs) == len(paper_errs):
-            better = (
-                _count_reading_mark_slots(candidate['questions'])
-                > _count_reading_mark_slots(paper['questions'])
-            )
-        if better:
+        return candidate, errs
+
+    # Full-paper: 1 asosiy + 1 repair
+    for attempt in range(2):
+        user_try = user_q if attempt == 0 else (
+            user_q
+            + '\n\nREJECTED. Return COMPLETE 40-mark questions JSON (all 8 blocks).\n- '
+            + '\n- '.join(paper_errs[:6] or ['incomplete'])
+        )
+        raw_paper = _call_openai_json(
+            system=sys_q,
+            user=user_try,
+            model=model,
+            temperature=0.3 if attempt == 0 else 0.15,
+            timeout=240,
+        )
+        candidate, errs = _try_normalize_paper(raw_paper)
+        if candidate is None:
+            paper_errs = errs or ['OpenAI savol JSON yaroqsiz']
+            continue
+        if paper is None or len(errs) < len(paper_errs):
             paper, paper_errs = candidate, errs
+        elif paper is not None and len(errs) == len(paper_errs):
+            if _count_reading_mark_slots(candidate['questions']) > _count_reading_mark_slots(paper['questions']):
+                paper, paper_errs = candidate, errs
         if not paper_errs:
             break
+
+    # Chunked fallback: Part 1 → 2 → 3
+    if paper_errs:
+        try:
+            raw_chunked = _generate_reading_paper_chunked(
+                difficulty=difficulty,
+                topic_hint=topic_hint,
+                model=model,
+            )
+            candidate, errs = _try_normalize_paper(raw_chunked)
+            if candidate is not None and (paper is None or len(errs) <= len(paper_errs)):
+                paper, paper_errs = candidate, errs
+        except ValueError as exc:
+            if not paper_errs:
+                paper_errs = [str(exc)]
+
     if paper is None or paper_errs:
         detail = '; '.join((paper_errs or ['noma’lum'])[:4])
         raise ValueError(

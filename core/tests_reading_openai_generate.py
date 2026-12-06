@@ -12,6 +12,7 @@ from core.services.reading_openai_generate import (
     DEFAULT_SELECTED_TYPES,
     READING_GENERATE_TYPE_CODES,
     _call_openai_json,
+    _count_reading_mark_slots,
     _normalize_raw_test,
     _openai_model,
     _unwrap_test_object,
@@ -483,7 +484,48 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
         with self.assertRaises(ValueError) as ctx:
             generate_one_reading_test_dict(difficulty='medium')
         self.assertIn('to‘liq Reading qog‘ozini', str(ctx.exception))
-        self.assertGreaterEqual(mock_call.call_count, 3)
+        # full×2 + chunked Part1/2/3 (+ optional part repairs)
+        self.assertGreaterEqual(mock_call.call_count, 5)
+
+    @patch('core.services.reading_openai_generate._call_openai_json')
+    def test_chunked_fallback_builds_full_paper(self, mock_call):
+        thin = {
+            'title': 'Thin',
+            'difficulty': 'medium',
+            'questions': [
+                {
+                    'order': 1, 'part': 1, 'question_type': 'mcq',
+                    'question_text': 'Only one?',
+                    'options': [
+                        {'letter': L, 'text': L} for L in 'abcd'
+                    ],
+                    'correct_answer': 'a',
+                }
+            ],
+        }
+        full = _sample_blueprint_paper()
+        # Split full paper into 3 part responses for chunked path
+        p1 = {'title': full['title'], 'questions': [q for q in full['questions'] if int(q['order']) <= 13]}
+        p2 = {'questions': [q for q in full['questions'] if 14 <= int(q['order']) <= 26]}
+        p3 = {'questions': [q for q in full['questions'] if int(q['order']) >= 27]}
+        passages = {'passages': _rich_passages()}
+
+        def _side(*args, **kwargs):
+            user = kwargs.get('user') or ''
+            if 'Write exactly 3 Reading passages' in user or 'QUESTION PAPER JSON' in user:
+                return passages
+            if 'Part 1 questions only' in user or 'Part 1 ONLY' in user:
+                return p1
+            if 'Part 2 questions only' in user or 'Part 2 ONLY' in user:
+                return p2
+            if 'Part 3 questions only' in user or 'Part 3 ONLY' in user:
+                return p3
+            return thin  # full-paper attempts
+
+        mock_call.side_effect = _side
+        out = generate_one_reading_test_dict(difficulty='medium', topic_hint='climate')
+        self.assertEqual(_validate_reading_quality(out), [])
+        self.assertGreaterEqual(_count_reading_mark_slots(out['questions']), 38)
 
     def test_validate_flags_empty_tfng_answer(self):
         data = _normalize_raw_test(_sample_openai_payload(), difficulty='medium')
