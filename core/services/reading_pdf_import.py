@@ -338,7 +338,7 @@ def _build_question_fields(
         if letterish:
             correct_answer = letterish[0] if len(letterish) == 1 else ','.join(letterish)
 
-    # Notes/summary/summary_box: ___ → [1] [2] — take.html inline fill / selects bilan mos
+    # Notes/summary/summary_box: ___ → [1] [2] — take.html inline fill (global_num = IELTS order)
     if q_type in (
         'fill_blank', 'summary_completion', 'notes_completion', 'sentence_completion',
         'table_completion', 'short_answer', 'summary_box',
@@ -579,6 +579,7 @@ def _usable_questions(
         q_text = str(q.get('question_text') or '').strip()
         has_payload = bool(
             q_text
+            or str(q.get('correct_answer') or '').strip()
             or (isinstance(q.get('options'), list) and q.get('options'))
             or (isinstance(q.get('items'), list) and q.get('items'))
             or (isinstance(q.get('correct_answers'), list) and q.get('correct_answers'))

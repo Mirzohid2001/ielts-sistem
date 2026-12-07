@@ -379,11 +379,16 @@ def _ensure_reading_blueprint(questions: list[dict]) -> list[dict]:
         except (TypeError, ValueError):
             continue
 
-    # Part1 TFNG 1–6
+    # Part1 TFNG 1–6 (bo‘sh matn / noto‘g‘ri tip — almashtirish)
     for i, ans in enumerate(['TRUE', 'FALSE', 'NOT GIVEN', 'TRUE', 'FALSE', 'TRUE'], start=1):
-        if i not in by_order or str(by_order[i].get('question_type') or '') not in (
-            'true_false_not_given', 'true_false',
-        ):
+        q = by_order.get(i)
+        weak = (
+            q is None
+            or str(q.get('question_type') or '') not in ('true_false_not_given', 'true_false')
+            or not str(q.get('question_text') or '').strip()
+            or not str(q.get('correct_answer') or '').strip()
+        )
+        if weak:
             by_order[i] = {
                 'order': i, 'part': 1, 'group_title': 'Questions 1-6',
                 'instruction': 'Do the following statements agree with the information?',
@@ -556,7 +561,14 @@ def _ensure_reading_blueprint(questions: list[dict]) -> list[dict]:
 
     # Part3 YNNG 32–36
     for i, ans in enumerate(['YES', 'NO', 'NOT GIVEN', 'YES', 'NO'], start=32):
-        if i not in by_order or str(by_order[i].get('question_type') or '') != 'yes_no_not_given':
+        q = by_order.get(i)
+        weak = (
+            q is None
+            or str(q.get('question_type') or '') != 'yes_no_not_given'
+            or not str(q.get('question_text') or '').strip()
+            or not str(q.get('correct_answer') or '').strip()
+        )
+        if weak:
             by_order[i] = {
                 'order': i, 'part': 3, 'group_title': 'Questions 32-36',
                 'instruction': 'Do the following statements agree with the claims of the writer?',

@@ -640,6 +640,24 @@ class ReadingTakeTonacademySmokeTests(TestCase):
 class ReadingPdfImportDeepTests(TestCase):
     """Chuqur edge-case: group_title, passages, 3-part take, matching slots."""
 
+    def test_usable_keeps_tfng_with_only_correct_answer(self):
+        """OpenAI ba’zan TFNG da question_text bo‘sh — correct_answer yetarli bo‘lsin."""
+        out = _usable_questions({
+            'questions': [
+                {
+                    'order': 1, 'part': 1, 'question_type': 'true_false_not_given',
+                    'question_text': '', 'correct_answer': 'TRUE',
+                },
+                {
+                    'order': 2, 'part': 1, 'question_type': 'yes_no_not_given',
+                    'question_text': '', 'correct_answer': 'YES',
+                },
+            ]
+        })
+        self.assertEqual(len(out), 2)
+        self.assertEqual(out[0]['question_type'], 'true_false_not_given')
+        self.assertEqual(out[1]['question_type'], 'yes_no_not_given')
+
     def test_auto_group_title_splits_on_order_gap_and_part(self):
         out = _usable_questions({
             'questions': [
