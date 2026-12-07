@@ -790,8 +790,8 @@ class ReadingOpenAIGenerateUnitTests(TestCase):
             'options': [{'letter': L, 'text': L} for L in 'abcdefghi'],
             'matching_correct': {'1': 'a', '2': 'b', '3': 'c', '4': 'f'},
         }, fallback_order=37)
-        self.assertIn('[1]', fields['question_text'])
-        self.assertIn('[4]', fields['question_text'])
+        self.assertIn('[37]', fields['question_text'])
+        self.assertIn('[40]', fields['question_text'])
         self.assertNotIn('___', fields['question_text'])
 
 
@@ -820,7 +820,14 @@ class ReadingOpenAIGenerateDeepTests(TestCase):
         t = created[0]
         self.assertFalse(t.is_active)
         q7 = Question.objects.get(test=t, order=7)
-        self.assertIn('[1]', q7.question_text)
+        self.assertIn('[7]', q7.question_text)
+        self.assertIn('[13]', q7.question_text)
+        # Qo‘lda mock kabi: TFNG 1–6 + notes 7 + … to‘liq ketma-ketlik
+        orders = list(
+            Question.objects.filter(test=t).order_by('order').values_list('order', flat=True)
+        )
+        for need in (1, 2, 3, 4, 5, 6, 7, 14, 21, 23, 27, 32, 37):
+            self.assertIn(need, orders)
         q14 = Question.objects.get(test=t, order=14)
         self.assertTrue(q14.check_user_answer(
             '{"14":"i","15":"ii","16":"iii","17":"iv","18":"v","19":"vi","20":"vii"}'

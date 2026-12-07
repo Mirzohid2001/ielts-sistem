@@ -155,7 +155,7 @@ class QuestionTypesBuildNormalizeTests(TestCase):
                 self.assertTrue(fields['options_json'].get('options'))
             if qtype in FILL_TYPES or qtype == 'notes_completion':
                 if '___' in raw.get('question_text', ''):
-                    self.assertIn('[1]', fields['question_text'])
+                    self.assertIn(f'[{i}]', fields['question_text'])
             if qtype.startswith('matching') or qtype == 'classification':
                 self.assertTrue(fields['options_json'].get('items'))
                 self.assertIsInstance(fields['correct_answer_json'], dict)
@@ -167,7 +167,9 @@ class QuestionTypesBuildNormalizeTests(TestCase):
                 self.assertTrue(fields['options_json'].get('options'))
                 self.assertEqual(fields['correct_answer_json'], ['a', 'c'])
             if qtype == 'summary_box':
-                self.assertIn('[1]', fields['question_text'])
+                # [1][2] → order asosida absolute (masalan order=15 → [15][16])
+                self.assertIn(f'[{i}]', fields['question_text'])
+                self.assertIn(f'[{i + 1}]', fields['question_text'])
                 # matching_correct → dict
                 self.assertIsInstance(fields['correct_answer_json'], dict)
 

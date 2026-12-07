@@ -338,17 +338,19 @@ def _build_question_fields(
         if letterish:
             correct_answer = letterish[0] if len(letterish) == 1 else ','.join(letterish)
 
-    # Notes/summary/summary_box: ___ → [1] [2] — take.html inline fill (global_num = IELTS order)
+    # Notes/summary/summary_box: ___ → [order] [order+1]… (qo‘lda: Questions 7–13 → [7]…[13])
+    # take.html inline fill hali 1..n slot ishlatadi; global_num = IELTS order (q.order dan).
     if q_type in (
         'fill_blank', 'summary_completion', 'notes_completion', 'sentence_completion',
         'table_completion', 'short_answer', 'summary_box',
     ) and question_text and '___' in question_text and '[' not in question_text:
         blank_i = 0
+        start_num = max(1, order)
 
         def _blank_repl(_m: re.Match) -> str:
             nonlocal blank_i
             blank_i += 1
-            return f'[{blank_i}]'
+            return f'[{start_num + blank_i - 1}]'
 
         question_text = re.sub(r'_{2,}', _blank_repl, question_text)
         if q_type != 'summary_box':
@@ -356,6 +358,18 @@ def _build_question_fields(
                 options_json['blanks_count'] = blank_i
             elif blank_i:
                 options_json['blanks_count'] = max(int(options_json.get('blanks_count') or 0), blank_i)
+    # OpenAI ba’zan [1]…[7] beradi — order=7 bo‘lsa [7]…[13] ga siljitish (manual CD bilan bir xil)
+    elif q_type in (
+        'fill_blank', 'summary_completion', 'notes_completion', 'sentence_completion',
+        'table_completion', 'short_answer', 'summary_box',
+    ) and question_text and re.search(r'\[\d+\]', question_text):
+        nums = [int(n) for n in re.findall(r'\[(\d+)\]', question_text)]
+        if nums and min(nums) == 1 and order >= 2 and max(nums) <= len(nums):
+            question_text = re.sub(
+                r'\[(\d+)\]',
+                lambda m: f'[{order + int(m.group(1)) - 1}]',
+                question_text,
+            )
 
     items = raw.get('items')
     headings = raw.get('headings')
@@ -644,6 +658,8 @@ def _usable_questions(
             if explicit_inst and not (oj.get('instruction') or '').strip():
                 oj['instruction'] = explicit_inst
         i = j
+    # Qo‘lda/admin kabi: savollar order bo‘yicha ketma-ket
+    out.sort(key=lambda row: int(row.get('order') or 0))
     return out
 
 

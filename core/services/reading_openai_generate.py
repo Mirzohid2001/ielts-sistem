@@ -176,7 +176,8 @@ MANDATORY BLOCKS (~40 marks). Prefer multi-item / multi-blank rows where natural
 
 2) Part1 notes — ONE notes_completion, order=7, part=1, group_title="Questions 7-13"
    instruction: "Complete the notes below. Choose ONE WORD AND/OR A NUMBER from the passage for each answer."
-   question_text: titled notes with section headings + bullets; exactly 7 ___ blanks
+   question_text: titled notes with section headings + bullets; exactly 7 blanks numbered [7]…[13]
+   (same as hand-added Tonacademy papers — NOT local [1]…[7])
    correct_answers: 7 values (| alternatives OK)
 
 3) Part2 headings — ONE matching_headings, order=14, part=2, group_title="Questions 14-20"
@@ -192,7 +193,7 @@ MANDATORY BLOCKS (~40 marks). Prefer multi-item / multi-blank rows where natural
 5) Part2 sentences — ONE sentence_completion (or summary_completion), order=23, part=2,
    group_title="Questions 23-26"
    instruction: "Complete the sentences below. Choose NO MORE THAN TWO WORDS from the passage…"
-   question_text: 4 sentences each with one ___; correct_answers: 4 answers
+   question_text: 4 sentences with blanks [23][24][25][26]; correct_answers: 4 answers
 
 6) Part3 MCQ — FIVE mcq, orders 27–31, part=3, group_title="Questions 27-31"
    instruction: "Choose the correct letter, A, B, C or D."
@@ -237,7 +238,8 @@ Return questions for Part 1 ONLY (orders 1–13):
 1) SIX objects: question_type="true_false_not_given", orders 1–6, part=1, group_title="Questions 1-6"
    correct_answer: TRUE|FALSE|NOT GIVEN
 2) ONE object: question_type="notes_completion", order=7, part=1, group_title="Questions 7-13"
-   question_text with exactly 7 ___ blanks; correct_answers length 7
+   question_text with blanks [7][8][9][10][11][12][13] (absolute IELTS numbers, like hand-added);
+   correct_answers length 7
 """
     elif part == 2:
         blocks = """
@@ -249,7 +251,7 @@ Return questions for Part 2 ONLY (orders 14–26):
 2) ONE: question_type="mcq", order=21, part=2, group_title="Questions 21-22", max_choices=2
    options A–E with letter+text; correct_answers: two letters
 3) ONE: question_type="sentence_completion", order=23, part=2, group_title="Questions 23-26"
-   question_text: ONE string with four sentences each with ___ (NOT a JSON array)
+   question_text: ONE string with blanks [23][24][25][26] (NOT a JSON array)
    correct_answers length 4
 """
     else:
@@ -263,7 +265,7 @@ Return questions for Part 3 ONLY (orders 27–40):
    question_text with [37][38][39][40]; options A–I words;
    matching_correct for 37–40
 """
-    user = f"""Create Part {part} questions only.
+    user = f"""Create Part {part} questions only — same ketma-ketlik as hand-added Reading mocks.
 
 Difficulty: {difficulty}
 Topic: {topic_line}
@@ -272,6 +274,7 @@ Paper title hint: {title_line}
 Return JSON: {{ "questions": [ ... ] }}
 {blocks}
 REQUIRED on every question: question_type, instruction, group_title, order, part.
+Blank numbers MUST be absolute IELTS orders ([7]…[13], [23]…[26], [37]…[40]), not local [1]…[n].
 Do NOT omit question_type. Do NOT use key "type". No other parts.
 """
     return system, user
@@ -397,20 +400,32 @@ def _ensure_reading_blueprint(questions: list[dict]) -> list[dict]:
                 'correct_answer': ans,
             }
 
-    # Part1 notes 7–13
-    notes_ok = False
-    for q in by_order.values():
-        if str(q.get('question_type') or '') in (
-            'notes_completion', 'fill_blank', 'summary_completion', 'table_completion',
-        ) and _part_from_order(int(q.get('order') or 0)) == 1:
+    # Part1 notes 7–13 — multi-blank bir qator YOKI 7–13 oralig‘ida ketma-ket bitta-blank qatorlar
+    _notes_types = (
+        'notes_completion', 'fill_blank', 'summary_completion', 'table_completion',
+    )
+
+    def _band_blank_slots(lo: int, hi: int, types: tuple[str, ...]) -> int:
+        total = 0
+        for o in range(lo, hi + 1):
+            q = by_order.get(o)
+            if not q or str(q.get('question_type') or '') not in types:
+                continue
             n = max(
                 _blank_count(str(q.get('question_text') or '')),
                 len(q.get('correct_answers') or []) if isinstance(q.get('correct_answers'), list) else 0,
             )
-            if n >= 6:
-                notes_ok = True
-                break
+            if n <= 0 and str(q.get('question_text') or '').strip():
+                n = 1
+            total += n
+        return total
+
+    notes_ok = _band_blank_slots(7, 13, _notes_types) >= 6
     if not notes_ok:
+        for o in range(7, 14):
+            q = by_order.get(o)
+            if q and str(q.get('question_type') or '') in _notes_types:
+                by_order.pop(o, None)
         answers = ['research', 'policy', 'coastal', 'sensors', 'farmers', 'tourism', 'budget']
         by_order[7] = {
             'order': 7, 'part': 1, 'group_title': 'Questions 7-13',
@@ -419,13 +434,13 @@ def _ensure_reading_blueprint(questions: list[dict]) -> list[dict]:
             'question_text': '\n'.join(
                 [
                     'Topic notes',
-                    '• Focus of study: ___',
-                    '• Main driver: ___',
-                    '• Key setting: ___ areas',
-                    '• Tools used: ___',
-                    '• Affected group: ___',
-                    '• Economic factor: ___',
-                    '• Funding label: ___',
+                    '• Focus of study: [7]',
+                    '• Main driver: [8]',
+                    '• Key setting: [9] areas',
+                    '• Tools used: [10]',
+                    '• Affected group: [11]',
+                    '• Economic factor: [12]',
+                    '• Funding label: [13]',
                 ]
             ),
             'correct_answers': answers,
@@ -510,29 +525,23 @@ def _ensure_reading_blueprint(questions: list[dict]) -> list[dict]:
             'correct_answer': 'b,d',
         }
 
-    # Part2 sentences
-    sent_ok = False
-    for q in by_order.values():
-        if str(q.get('question_type') or '') in (
-            'sentence_completion', 'summary_completion', 'fill_blank',
-        ) and _part_from_order(int(q.get('order') or 0)) == 2:
-            n = max(
-                _blank_count(str(q.get('question_text') or '')),
-                len(q.get('correct_answers') or []) if isinstance(q.get('correct_answers'), list) else 0,
-            )
-            if n >= 3:
-                sent_ok = True
-                break
+    # Part2 sentences 23–26 — multi-blank yoki ketma-ket bitta-blank qatorlar
+    _sent_types = ('sentence_completion', 'summary_completion', 'fill_blank')
+    sent_ok = _band_blank_slots(23, 26, _sent_types) >= 3
     if not sent_ok:
+        for o in range(23, 27):
+            q = by_order.get(o)
+            if q and str(q.get('question_type') or '') in _sent_types:
+                by_order.pop(o, None)
         by_order[23] = {
             'order': 23, 'part': 2, 'group_title': 'Questions 23-26',
             'instruction': 'Complete the sentences. Choose NO MORE THAN TWO WORDS from the passage.',
             'question_type': 'sentence_completion',
             'question_text': '\n'.join([
-                'Researchers measured ___ patterns.',
-                'Models improved after brief ___.',
-                'Networks predicted traffic ___.',
-                'The organism showed chemical ___.',
+                'Researchers measured [23] patterns.',
+                'Models improved after brief [24].',
+                'Networks predicted traffic [25].',
+                'The organism showed chemical [26].',
             ]),
             'correct_answers': ['climate', 'starvation', 'flows', 'cues'],
         }

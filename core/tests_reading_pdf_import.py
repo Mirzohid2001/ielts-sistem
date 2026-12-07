@@ -283,8 +283,8 @@ class ReadingPdfImportUnitTests(TestCase):
             },
             fallback_order=7,
         )
-        self.assertIn('[1]', fields['question_text'])
-        self.assertIn('[2]', fields['question_text'])
+        self.assertIn('[7]', fields['question_text'])
+        self.assertIn('[8]', fields['question_text'])
         self.assertNotIn('___', fields['question_text'])
         self.assertEqual(fields['options_json']['blanks_count'], 2)
 
@@ -753,7 +753,7 @@ class ReadingPdfImportDeepTests(TestCase):
         self.assertEqual(f['options_json']['box_title'], 'Two Dutch barriers')
         self.assertEqual(f['options_json']['instruction'], 'ONE WORD ONLY')
         self.assertEqual(f['options_json']['ui_instruction_box_style'], 'engnovate-red')
-        self.assertIn('[1]', f['question_text'])
+        self.assertIn('[8]', f['question_text'])
 
     def test_three_part_take_matching_display_orders(self):
         user = User.objects.create_user('deep-reader', password='Pass12345!')
@@ -890,7 +890,7 @@ class ReadingPdfImportDeepTests(TestCase):
         }]
         test = persist_imported_tests(raw, category=cat)[0]
         q7 = Question.objects.get(test=test, order=7)
-        self.assertIn('[1]', q7.question_text)
+        self.assertIn('[7]', q7.question_text)
         self.assertNotIn('___', q7.question_text)
         # Instruction meros qilingan
         self.assertIn('ONE WORD ONLY', q7.options_json.get('instruction', ''))
@@ -928,8 +928,8 @@ class ReadingPdfImportDeepTests(TestCase):
         self.assertContains(resp2, 'data-order="9"')
         self.assertContains(resp2, 'data-order="10"')
         q9 = Question.objects.get(test=t2, order=9)
-        self.assertIn('[1]', q9.question_text)
-        self.assertIn('[2]', q9.question_text)
+        self.assertIn('[9]', q9.question_text)
+        self.assertIn('[10]', q9.question_text)
 
     def test_persist_skips_non_dict_and_keeps_atomic(self):
         cat = Category.objects.create(name='Atomic', slug='atomic-pdf')
