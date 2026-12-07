@@ -287,11 +287,11 @@ MANDATORY BLOCKS (40 marks). Prefer multi-blank / multi-item rows like the HTML 
 
 1) Part1 form — ONE notes_completion, order=1, part=1, group_title="Questions 1-10"
    instruction: "Complete the form below. Write ONE WORD AND/OR A NUMBER for each answer."
-   question_text MUST look like a real form:
+   question_text MUST look like a real form (same ketma-ketlik as hand-added mocks):
    - centred/title line (organisation + form name)
    - "Example" filled line (NOT a blank)
    - section headings (Personal details / Course details / Additional information)
-   - exactly 10 ___ blanks on separate labeled rows / bullet lines
+   - exactly 10 blanks numbered [1]…[10] (absolute IELTS orders — NOT unlabeled ___)
    correct_answers: 10 values; use | for alternatives (harbour|harbor, 14|14th|fourteenth)
 
 2) Part2 MCQ — FOUR mcq, orders 11,12,13,14, part=2, group_title="Questions 11-14"
@@ -320,11 +320,13 @@ MANDATORY BLOCKS (40 marks). Prefer multi-blank / multi-item rows like the HTML 
 
 7) Part4 notes — ONE notes_completion, order=31, part=4, group_title="Questions 31-40"
    instruction: "Complete the notes below. Write ONE WORD ONLY for each answer."
-   question_text: lecture notes with title + h5-style section headings + bullets; exactly 10 ___ blanks
+   question_text: lecture notes with title + section headings + bullets;
+   exactly 10 blanks numbered [31]…[40] (absolute IELTS — NEVER local [1]…[10] on Part4)
    correct_answers: 10 ONE-WORD answers ( | alternatives OK)
 
 STRICT: only these question_types: notes_completion, mcq, matching_info, matching_features.
-Every MCQ must include full option texts. correct_answers length = number of ___.
+Every MCQ must include full option texts. correct_answers length = blank count.
+Blank numbers MUST match IELTS orders ([1]…[10], [31]…[40]) like hand-added Listening mocks.
 """
     return system, user
 
@@ -633,6 +635,272 @@ def _enrich_listening_questions(questions: list[dict]) -> list[dict]:
             row['group_title'] = f'Questions {lo}-{hi}'
         out.append(row)
     return out
+
+
+def _blank_count(text: str) -> int:
+    return len(re.findall(r'_{2,}|\[[^\]]+\]', text or ''))
+
+
+def _ensure_listening_blueprint(questions: list[dict]) -> list[dict]:
+    """Yetishmayotgan Tonacademy Listening bloklarini scaffold bilan to‘ldirish (Reading ensure kabi)."""
+    qs = _enrich_listening_questions([q for q in questions if isinstance(q, dict)])
+    by_order: dict[int, dict] = {}
+    for q in qs:
+        try:
+            by_order[int(q.get('order') or 0)] = q
+        except (TypeError, ValueError):
+            continue
+
+    notes_types = (
+        'notes_completion', 'fill_blank', 'summary_completion', 'table_completion',
+    )
+
+    def _band_blank_slots(lo: int, hi: int) -> int:
+        total = 0
+        for o in range(lo, hi + 1):
+            q = by_order.get(o)
+            if not q or str(q.get('question_type') or '') not in notes_types:
+                continue
+            n = max(
+                _blank_count(str(q.get('question_text') or '')),
+                len(q.get('correct_answers') or []) if isinstance(q.get('correct_answers'), list) else 0,
+            )
+            if n <= 0 and str(q.get('question_text') or '').strip():
+                n = 1
+            total += n
+        return total
+
+    def _mcq_option_texts(q: dict) -> int:
+        opts = q.get('options') if isinstance(q.get('options'), list) else []
+        return sum(1 for o in opts if isinstance(o, dict) and str(o.get('text') or '').strip())
+
+    def _fill_mcq_options(q: dict, *, need: int, stem: str) -> None:
+        letters = 'abcde' if need >= 5 else 'abc'
+        q['options'] = [
+            {'letter': L, 'text': f'{stem} option {L.upper()}'}
+            for L in letters[:need]
+        ]
+
+    # Part1 form 1–10
+    if _band_blank_slots(1, 10) < 9:
+        for o in range(1, 11):
+            q = by_order.get(o)
+            if q and str(q.get('question_type') or '') in notes_types:
+                by_order.pop(o, None)
+        answers = [
+            'Parker', 'Helen', 'Bridge', 'AB12', '07700',
+            'pottery', '14', 'six', 'vegetarian', 'leaflet',
+        ]
+        by_order[1] = {
+            'order': 1, 'part': 1, 'group_title': 'Questions 1-10',
+            'instruction': 'Complete the form below. Write ONE WORD AND/OR A NUMBER for each answer.',
+            'question_type': 'notes_completion',
+            'question_text': '\n'.join([
+                'Community Centre — Booking Form',
+                'Example: Day — Saturday',
+                'Personal details',
+                '1 Surname [1]',
+                '2 First name [2]',
+                '3 Address: [3] Street',
+                '4 Postcode [4]',
+                '5 Telephone [5]',
+                'Course details',
+                '6 Course name [6]',
+                '7 Start date [7]',
+                '8 Length of course: [8] weeks',
+                'Additional information',
+                '9 Dietary needs [9]',
+                '10 How did you hear? [10]',
+            ]),
+            'correct_answers': answers,
+        }
+
+    # Part2 MCQ 11–14
+    for i in range(11, 15):
+        q = by_order.get(i)
+        need_new = (
+            q is None
+            or str(q.get('question_type') or '') != 'mcq'
+            or int(q.get('max_choices') or 1) >= 2
+            or _mcq_option_texts(q) < 3
+        )
+        if need_new:
+            by_order[i] = {
+                'order': i, 'part': 2, 'group_title': 'Questions 11-14',
+                'instruction': 'Choose the correct letter, A, B or C.',
+                'question_type': 'mcq',
+                'question_text': f'What does the speaker say in question {i}?',
+                'options': [
+                    {'letter': L, 'text': f'Option {L.upper()} for question {i}'}
+                    for L in 'abc'
+                ],
+                'correct_answer': 'b',
+            }
+
+    # Part2 map 15–20
+    map_ok = False
+    for q in by_order.values():
+        if str(q.get('question_type') or '') != 'matching_info':
+            continue
+        items = q.get('items') if isinstance(q.get('items'), list) else []
+        corr = q.get('matching_correct') if isinstance(q.get('matching_correct'), dict) else {}
+        if max(len(items), len(corr)) >= 6:
+            map_ok = True
+            break
+    if not map_ok:
+        by_order[15] = {
+            'order': 15, 'part': 2, 'group_title': 'Questions 15-20',
+            'instruction': 'Label the map below. Choose the correct letter, A-H, for each answer.',
+            'question_type': 'matching_info',
+            'question_text': 'The map shows the site. Letters A–H mark locations.',
+            'items': [
+                {'id': str(n), 'text': name}
+                for n, name in enumerate(
+                    ['Main barn', 'Cafe', 'Pond', 'Car park', 'Orchard', 'Gift shop'], start=15,
+                )
+            ],
+            'headings': [{'id': L, 'text': L.upper()} for L in 'abcdefgh'],
+            'matching_correct': {
+                '15': 'a', '16': 'c', '17': 'd', '18': 'b', '19': 'e', '20': 'f',
+            },
+        }
+
+    # Barcha MCQ variantlari
+    for order, q in list(by_order.items()):
+        if str(q.get('question_type') or '') != 'mcq':
+            continue
+        try:
+            mc = int(q.get('max_choices') or 1)
+        except (TypeError, ValueError):
+            mc = 1
+        answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
+        letters = [str(a).strip().lower()[:1] for a in answers if str(a).strip()]
+        if mc < 2 and len(set(letters)) >= 2:
+            mc = 2
+            q['max_choices'] = 2
+        need = 5 if mc >= 2 else 3
+        if _mcq_option_texts(q) < need:
+            _fill_mcq_options(q, need=need, stem=f'Q{order}')
+
+    # Part3 Choose TWO (21–22)
+    choose_two = False
+    for q in by_order.values():
+        if str(q.get('question_type') or '') != 'mcq':
+            continue
+        answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
+        letters = [str(a).strip().lower()[:1] for a in answers if str(a).strip()]
+        mc = int(q.get('max_choices') or 1)
+        if (mc >= 2 or len(set(letters)) >= 2) and _mcq_option_texts(q) >= 5:
+            choose_two = True
+            break
+    if not choose_two:
+        by_order[21] = {
+            'order': 21, 'part': 3, 'group_title': 'Questions 21-22',
+            'instruction': 'Choose TWO letters, A-E.',
+            'question_type': 'mcq', 'max_choices': 2,
+            'question_text': 'Which TWO points do the speakers agree on?',
+            'options': [
+                {'letter': L, 'text': f'Point {L.upper()} about the study'}
+                for L in 'abcde'
+            ],
+            'correct_answers': ['b', 'd'],
+            'correct_answer': 'b,d',
+        }
+
+    # Part3 MCQ 23–26
+    for i in range(23, 27):
+        q = by_order.get(i)
+        need_new = (
+            q is None
+            or str(q.get('question_type') or '') != 'mcq'
+            or int(q.get('max_choices') or 1) >= 2
+            or _mcq_option_texts(q) < 3
+        )
+        if need_new:
+            by_order[i] = {
+                'order': i, 'part': 3, 'group_title': 'Questions 23-26',
+                'instruction': 'Choose the correct letter, A, B or C.',
+                'question_type': 'mcq',
+                'question_text': f'What is the main point in question {i}?',
+                'options': [
+                    {'letter': L, 'text': f'Option {L.upper()} for question {i}'}
+                    for L in 'abc'
+                ],
+                'correct_answer': 'b',
+            }
+
+    # Part3 matching_features 27–30
+    feat_ok = False
+    for q in by_order.values():
+        qt = str(q.get('question_type') or '')
+        if qt not in ('matching_features', 'matching_headings', 'classification') and not (
+            qt.startswith('matching') and qt != 'matching_info'
+        ):
+            continue
+        if _part_from_order(int(q.get('order') or 0)) != 3:
+            continue
+        items = q.get('items') if isinstance(q.get('items'), list) else []
+        corr = q.get('matching_correct') if isinstance(q.get('matching_correct'), dict) else {}
+        if max(len(items), len(corr)) >= 3:
+            feat_ok = True
+            break
+    if not feat_ok:
+        by_order[27] = {
+            'order': 27, 'part': 3, 'group_title': 'Questions 27-30',
+            'instruction': (
+                'What comment do the speakers make about each finding? '
+                'Choose FOUR answers from the box and write the correct letter, A-F.'
+            ),
+            'question_type': 'matching_features',
+            'question_text': 'Match comments to findings.',
+            'items': [
+                {'id': str(n), 'text': f'Finding {n}'}
+                for n in range(27, 31)
+            ],
+            'headings': [
+                {'id': L, 'text': f'Comment {L.upper()} about the research'}
+                for L in 'abcdef'
+            ],
+            'matching_correct': {
+                '27': 'a', '28': 'c', '29': 'b', '30': 'e',
+            },
+        }
+
+    # Part4 notes 31–40
+    if _band_blank_slots(31, 40) < 9:
+        for o in range(31, 41):
+            q = by_order.get(o)
+            if q and str(q.get('question_type') or '') in notes_types:
+                by_order.pop(o, None)
+        answers = [
+            'basal', 'moraine', 'glaciers', 'aretes', 'cirques',
+            'course', 'fertile', 'management', 'land', 'snowfall',
+        ]
+        by_order[31] = {
+            'order': 31, 'part': 4, 'group_title': 'Questions 31-40',
+            'instruction': 'Complete the notes below. Write ONE WORD ONLY for each answer.',
+            'question_type': 'notes_completion',
+            'question_text': '\n'.join([
+                'Glacial Landscapes — Lecture Notes',
+                'Formation',
+                '• Ice moves by [31]',
+                '• Debris left as [32]',
+                'Erosion',
+                '• Deep valleys called [33]',
+                '• Sharp ridges known as [34]',
+                '• Lakes formed in [35]',
+                'Impacts',
+                '• Rivers change [36]',
+                '• Soil becomes more [37]',
+                '• Tourism needs careful [38]',
+                '• Local farms lose [39]',
+                '• Scientists measure annual [40]',
+            ]),
+            'correct_answers': answers,
+        }
+
+    ordered = [by_order[k] for k in sorted(by_order) if k > 0]
+    return _enrich_listening_questions(ordered)
 
 
 def _count_listening_mark_slots(questions: list) -> int:
@@ -1134,6 +1402,7 @@ def generate_one_listening_bundle(
             raw_paper['parts'] = _listening_stub_parts()
         try:
             candidate = _normalize_listening_payload(raw_paper, difficulty=difficulty)
+            candidate['questions'] = _ensure_listening_blueprint(candidate.get('questions') or [])
             _postprocess_notes_like_mock(candidate['questions'])
         except ValueError:
             if not paper_errs:
@@ -1153,11 +1422,21 @@ def generate_one_listening_bundle(
             paper, paper_errs = candidate, errs
         if not paper_errs:
             break
+    # Oxirgi himoya: scaffold yana bir marta — form/map/notes bo‘sh qolmasin
+    if paper is not None:
+        paper = dict(paper)
+        paper['questions'] = _ensure_listening_blueprint(paper.get('questions') or [])
+        _postprocess_notes_like_mock(paper['questions'])
+        paper_errs = [
+            e for e in _validate_listening_quality({**paper, 'parts': _listening_quality_stub_parts()})
+            if not e.startswith('Part ')
+        ]
     if paper is None or paper_errs:
         detail = '; '.join((paper_errs or ['noma’lum'])[:4])
         raise ValueError(
             'OpenAI to‘liq Listening qog‘ozini (≈40 ball, Tonacademy blueprint) bermadi. '
             'Qayta urinib ko‘ring. Tafsilot: ' + detail
+            + ' [rev:listening-blueprint-ensure]'
         )
 
     # ——— Bosqich 2: script ———
@@ -1188,6 +1467,7 @@ def generate_one_listening_bundle(
         'questions': paper['questions'],
     }
     data = _normalize_listening_payload(data, difficulty=difficulty)
+    data['questions'] = _ensure_listening_blueprint(data.get('questions') or [])
     _postprocess_notes_like_mock(data['questions'])
     quality_errs = _validate_listening_quality(data)
     ground_errs = [

@@ -13,6 +13,7 @@ from core.services.listening_openai_generate import (
     _assign_timestamps,
     _chunk_text,
     _enrich_listening_questions,
+    _ensure_listening_blueprint,
     _flatten_segments,
     _normalize_listening_payload,
     _normalize_voice,
@@ -134,18 +135,18 @@ def _sample_blueprint_paper(**overrides):
     notes_lines = [
         'Glacial Landscapes — Lecture Notes',
         'Formation',
-        '• Ice moves by ___',
-        '• Debris left as ___',
+        '• Ice moves by [31]',
+        '• Debris left as [32]',
         'Erosion',
-        '• Deep valleys called ___',
-        '• Sharp ridges known as ___',
-        '• Lakes formed in ___',
+        '• Deep valleys called [33]',
+        '• Sharp ridges known as [34]',
+        '• Lakes formed in [35]',
         'Impacts',
-        '• Rivers change ___',
-        '• Soil becomes more ___',
-        '• Tourism needs careful ___',
-        '• Local farms lose ___',
-        '• Scientists measure annual ___',
+        '• Rivers change [36]',
+        '• Soil becomes more [37]',
+        '• Tourism needs careful [38]',
+        '• Local farms lose [39]',
+        '• Scientists measure annual [40]',
     ]
     questions = [
         {
@@ -338,6 +339,64 @@ class ListeningOpenAIUnitTests(TestCase):
         self.assertEqual(rows[0]['question_type'], 'notes_completion')
         self.assertEqual(rows[1]['question_type'], 'notes_completion')
 
+    def test_ensure_blueprint_restores_missing_bands(self):
+        """Map / Choose TWO / Part4 notes yo‘q bo‘lsa — qo‘lda mock ketma-ketligi scaffold."""
+        thin = [
+            {
+                'order': 1, 'part': 1, 'group_title': 'Questions 1-10',
+                'question_type': 'notes_completion',
+                'question_text': '\n'.join(f'{i} field [{i}]' for i in range(1, 11)),
+                'correct_answers': [f'a{i}' for i in range(1, 11)],
+            },
+            {
+                'order': 11, 'part': 2, 'question_type': 'mcq',
+                'question_text': 'Only one MCQ',
+                'options': [{'letter': L, 'text': f'Opt {L}'} for L in 'abc'],
+                'correct_answer': 'a',
+            },
+        ]
+        fixed = _ensure_listening_blueprint(thin)
+        by_order = {int(q['order']): q for q in fixed}
+        self.assertEqual(by_order[1]['question_type'], 'notes_completion')
+        self.assertIn('[1]', by_order[1]['question_text'])
+        self.assertEqual(by_order[15]['question_type'], 'matching_info')
+        self.assertEqual(by_order[21]['question_type'], 'mcq')
+        self.assertEqual(int(by_order[21].get('max_choices') or 1), 2)
+        self.assertEqual(by_order[27]['question_type'], 'matching_features')
+        self.assertEqual(by_order[31]['question_type'], 'notes_completion')
+        self.assertIn('[31]', by_order[31]['question_text'])
+        self.assertIn('[40]', by_order[31]['question_text'])
+        for i in (11, 12, 13, 14, 23, 24, 25, 26):
+            self.assertEqual(by_order[i]['question_type'], 'mcq')
+        stub_parts = [
+            {'part': i, 'segments': [{'text': 'x' * 500} for _ in range(12)]}
+            for i in range(1, 5)
+        ]
+        errs = [
+            e for e in _validate_listening_quality(
+                {'parts': stub_parts, 'questions': fixed}
+            )
+            if not e.startswith('Part ')
+        ]
+        self.assertEqual(errs, [])
+
+    def test_part4_underscores_convert_to_absolute(self):
+        from core.services.reading_pdf_import import _build_question_fields
+        fields = _build_question_fields(
+            {
+                'order': 31,
+                'part': 4,
+                'question_type': 'notes_completion',
+                'question_text': '\n'.join('• ___' for _ in range(10)),
+                'correct_answers': ['a'] * 10,
+            },
+            fallback_order=31,
+            max_part=4,
+        )
+        self.assertIn('[31]', fields['question_text'])
+        self.assertIn('[40]', fields['question_text'])
+        self.assertNotIn('___', fields['question_text'])
+
     def test_validate_flags_mcq_without_options(self):
         data = _normalize_listening_payload(_sample_listening_payload(), difficulty='medium')
         # break MCQ options
@@ -482,7 +541,16 @@ class ListeningOpenAIUnitTests(TestCase):
         self.assertIsNotNone(q1.audio_timestamp)
         # TTS bilan timestamp part 1 oynasida (OpenAI 8.0 emas, force_from_parts)
         self.assertLess(q1.audio_timestamp, 30.0)
-        self.assertIn('[1]', q1.question_text)  # ___ → bracket
+        self.assertIn('[1]', q1.question_text)  # ___ → absolute bracket
+        q31 = Question.objects.get(test=t, order=31)
+        self.assertEqual(q31.question_type, 'notes_completion')
+        self.assertIn('[31]', q31.question_text)
+        self.assertIn('[40]', q31.question_text)
+        orders = list(
+            Question.objects.filter(test=t).order_by('order').values_list('order', flat=True)
+        )
+        for need in (1, 11, 15, 21, 23, 27, 31):
+            self.assertIn(need, orders)
 
     @patch('core.services.listening_openai_generate._call_openai_json')
     def test_without_audio_skips_tts(self, mock_json):
