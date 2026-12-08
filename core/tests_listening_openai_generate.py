@@ -13,11 +13,13 @@ from core.services.listening_openai_generate import (
     _assign_timestamps,
     _chunk_text,
     _enrich_listening_questions,
+    _canonicalize_listening_row_orders,
     _ensure_listening_blueprint,
     _flatten_segments,
     _normalize_listening_payload,
     _normalize_voice,
     _part_from_order,
+    _strip_listening_part_like_manual,
     _validate_listening_answer_grounding,
     _validate_listening_quality,
     generate_listening_tests_with_openai,
@@ -397,6 +399,45 @@ class ListeningOpenAIUnitTests(TestCase):
         self.assertIn('[40]', fields['question_text'])
         self.assertNotIn('___', fields['question_text'])
 
+    def test_part4_blanks_follow_group_title_not_row_order(self):
+        """Manual: order=15 (qator) lekin Questions 31-40 → [31]…[40]."""
+        from core.services.reading_pdf_import import _build_question_fields
+        fields = _build_question_fields(
+            {
+                'order': 15,
+                'part': 4,
+                'group_title': 'Questions 31-40',
+                'question_type': 'notes_completion',
+                'question_text': '\n'.join('• ___' for _ in range(10)),
+                'correct_answers': ['a'] * 10,
+            },
+            fallback_order=15,
+            max_part=4,
+        )
+        self.assertIn('[31]', fields['question_text'])
+        self.assertIn('[40]', fields['question_text'])
+        self.assertNotIn('[15]', fields['question_text'])
+
+    def test_canonicalize_row_orders_like_manual(self):
+        raw = _ensure_listening_blueprint([])
+        # Blueprint hali IELTS order kalitlari
+        self.assertIn(31, {int(q['order']) for q in raw})
+        rows = _canonicalize_listening_row_orders(raw)
+        orders = [int(q['order']) for q in rows]
+        self.assertEqual(orders, list(range(1, len(rows) + 1)))
+        p4 = next(q for q in rows if '31-40' in str(q.get('group_title') or ''))
+        self.assertIn('[31]', p4['question_text'])
+        self.assertEqual(int(p4['order']), len(rows))
+        fields = [
+            {
+                'order': q['order'],
+                'options_json': {'part': q.get('part'), 'group_title': q.get('group_title')},
+            }
+            for q in rows
+        ]
+        _strip_listening_part_like_manual(fields)
+        self.assertTrue(all('part' not in f['options_json'] for f in fields))
+
     def test_validate_flags_mcq_without_options(self):
         data = _normalize_listening_payload(_sample_listening_payload(), difficulty='medium')
         # break MCQ options
@@ -511,8 +552,13 @@ class ListeningOpenAIUnitTests(TestCase):
         )
         self.assertTrue(bundle['audio_bytes'])
         self.assertGreaterEqual(len(bundle['question_fields']), 10)
-        parts = {f['options_json']['part'] for f in bundle['question_fields']}
-        self.assertTrue({1, 2, 3, 4} <= parts)
+        orders = [f['order'] for f in bundle['question_fields']]
+        self.assertEqual(orders, list(range(1, len(orders) + 1)))
+        # Manual parity: part yo‘q; group_title IELTS bandni saqlaydi
+        self.assertTrue(all('part' not in (f.get('options_json') or {}) for f in bundle['question_fields']))
+        gts = {(f.get('options_json') or {}).get('group_title') for f in bundle['question_fields']}
+        self.assertTrue(any(gt and '1-10' in str(gt) for gt in gts))
+        self.assertTrue(any(gt and '31-40' in str(gt) for gt in gts))
         self.assertGreaterEqual(mock_json.call_count, 2)
 
     @patch('core.services.listening_openai_generate.synthesize_listening_audio')
@@ -537,20 +583,30 @@ class ListeningOpenAIUnitTests(TestCase):
         self.assertGreaterEqual(t.questions.count(), 10)
         q1 = Question.objects.get(test=t, order=1)
         self.assertEqual(q1.question_type, 'notes_completion')
-        self.assertEqual(q1.options_json.get('part'), 1)
+        self.assertIsNone((q1.options_json or {}).get('part'))
         self.assertIsNotNone(q1.audio_timestamp)
         # TTS bilan timestamp part 1 oynasida (OpenAI 8.0 emas, force_from_parts)
         self.assertLess(q1.audio_timestamp, 30.0)
         self.assertIn('[1]', q1.question_text)  # ___ → absolute bracket
-        q31 = Question.objects.get(test=t, order=31)
-        self.assertEqual(q31.question_type, 'notes_completion')
-        self.assertIn('[31]', q31.question_text)
-        self.assertIn('[40]', q31.question_text)
+        # Qo‘lda mock kabi: order 1..N ketma-ket (IELTS 31–40 blankda)
         orders = list(
             Question.objects.filter(test=t).order_by('order').values_list('order', flat=True)
         )
-        for need in (1, 11, 15, 21, 23, 27, 31):
-            self.assertIn(need, orders)
+        self.assertEqual(orders, list(range(1, len(orders) + 1)))
+        self.assertGreaterEqual(len(orders), 10)
+        q_p4 = Question.objects.filter(test=t, question_type='notes_completion').order_by('-order').first()
+        self.assertIsNotNone(q_p4)
+        self.assertIn('[31]', q_p4.question_text)
+        self.assertIn('[40]', q_p4.question_text)
+        # part saqlanmasin — ruchnoy Full Listening Mock kabi
+        for q in t.questions.all():
+            self.assertIsNone((q.options_json or {}).get('part'))
+        types = list(
+            Question.objects.filter(test=t).order_by('order').values_list('question_type', flat=True)
+        )
+        self.assertEqual(types[0], 'notes_completion')
+        self.assertIn('matching_info', types)
+        self.assertIn('matching_features', types)
 
     @patch('core.services.listening_openai_generate._call_openai_json')
     def test_without_audio_skips_tts(self, mock_json):
@@ -672,8 +728,9 @@ class ListeningOpenAIDeepTests(TestCase):
             question_types=['matching_features', 'notes_completion', 'mcq', 'short_answer', 'fill_blank'],
             with_audio=True,
         )[0]
-        q = Question.objects.get(test=t, order=27)
-        self.assertEqual(q.question_type, 'matching_features')
+        q = Question.objects.filter(test=t, question_type='matching_features').first()
+        self.assertIsNotNone(q)
+        # DB order ketma-ket; IELTS 27–30 items da
         self.assertEqual(q.options_json['items'][0]['num'], 27)
         self.assertEqual(q.options_json['options'][0]['letter'], 'a')
         self.assertIsInstance(q.correct_answer_json, dict)

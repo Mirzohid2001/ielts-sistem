@@ -283,7 +283,10 @@ Return JSON:
   "questions": [ /* blocks below — COMPLETE */ ]
 }}
 
-MANDATORY BLOCKS (40 marks). Prefer multi-blank / multi-item rows like the HTML (not 40 tiny rows):
+MANDATORY BLOCKS (40 marks). Prefer multi-blank / multi-item rows like hand-added Full Listening mocks
+(not 40 tiny rows). Use IELTS numbers in blanks/items; row order keys below are band starts
+(system will store sequential DB orders 1..N like admin mocks):
+
 
 1) Part1 form — ONE notes_completion, order=1, part=1, group_title="Questions 1-10"
    instruction: "Complete the form below. Write ONE WORD AND/OR A NUMBER for each answer."
@@ -1331,6 +1334,58 @@ def _postprocess_notes_like_mock(questions: list[dict]) -> None:
             q['question_text'] = f'{instr}\n\n{text}'
 
 
+def _canonicalize_listening_row_orders(questions: list[dict]) -> list[dict]:
+    """Qo‘lda mock kabi: DB order = 1,2,3… ketma-ket.
+
+    IELTS raqamlari blank ([1]…[10], [31]…[40]) va matching items da qoladi.
+    Blueprint ichida vaqtincha 1/11/15/21/31 ishlatiladi — persist oldidan qator tartibiga o‘tkaziladi.
+    """
+    rows = [dict(q) for q in questions if isinstance(q, dict)]
+
+    def _sort_key(q: dict) -> tuple[int, int]:
+        try:
+            order = int(q.get('order') or 0)
+        except (TypeError, ValueError):
+            order = 0
+        try:
+            part = int(q.get('part') or _part_from_order(order) or 1)
+        except (TypeError, ValueError):
+            part = 1
+        return (part, order)
+
+    rows.sort(key=_sort_key)
+    out: list[dict] = []
+    for i, q in enumerate(rows, start=1):
+        row = dict(q)
+        try:
+            old_order = int(row.get('order') or 0)
+        except (TypeError, ValueError):
+            old_order = 0
+        # part: eski IELTS order / explicit part dan saqlab qolish (timestamp uchun)
+        try:
+            part = int(row.get('part') or 0)
+        except (TypeError, ValueError):
+            part = 0
+        if part < 1 or part > 4:
+            part = _part_from_order(old_order if old_order > 0 else i)
+        row['part'] = part
+        if not str(row.get('group_title') or '').strip():
+            lo, hi = (part - 1) * 10 + 1, part * 10
+            row['group_title'] = f'Questions {lo}-{hi}'
+        row['order'] = i
+        out.append(row)
+    return out
+
+
+def _strip_listening_part_like_manual(fields_list: list[dict]) -> None:
+    """Ruchnoy mocklar part saqlamaydi — take UI slot bo‘yicha Part 1–4 ga bo‘ladi."""
+    for f in fields_list:
+        oj = f.get('options_json')
+        if isinstance(oj, dict):
+            oj.pop('part', None)
+            oj.pop('section', None)
+
+
 def generate_one_listening_bundle(
     *,
     difficulty: str = 'medium',
@@ -1468,6 +1523,7 @@ def generate_one_listening_bundle(
     }
     data = _normalize_listening_payload(data, difficulty=difficulty)
     data['questions'] = _ensure_listening_blueprint(data.get('questions') or [])
+    # Ensure hali IELTS order (1/11/15/…) — validate shu tartibda; persist oldin canonicalize
     _postprocess_notes_like_mock(data['questions'])
     quality_errs = _validate_listening_quality(data)
     ground_errs = [
@@ -1508,6 +1564,8 @@ def generate_one_listening_bundle(
         if combined:
             raise ValueError('Listening sifati past: ' + '; '.join(combined[:4]))
 
+    # Qo‘lda Full Listening Mock kabi: order 1..N ketma-ket (IELTS raqam blank/item da)
+    data['questions'] = _canonicalize_listening_row_orders(data.get('questions') or [])
     fields_list = _usable_questions(
         {'questions': data['questions']},
         max_part=4,
@@ -1551,6 +1609,8 @@ def generate_one_listening_bundle(
         total_duration=total_dur if with_audio else None,
         force_from_parts=bool(with_audio),
     )
+    # Timestamp dan keyin part ni olib tashlash — ruchnoy mock UI bilan bir xil
+    _strip_listening_part_like_manual(fields_list)
 
     return {
         'title': data['title'],

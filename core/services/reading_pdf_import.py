@@ -233,6 +233,34 @@ def _infer_part_from_order(order: int, *, max_part: int = 3) -> int:
     return 3
 
 
+def _blank_start_from_group_title(group_title: str, *, order: int = 1) -> int:
+    """IELTS blank start: Questions 7-13 + order in range → order; Listening qator order tashqarida → group lo."""
+    try:
+        order_n = max(1, int(order or 1))
+    except (TypeError, ValueError):
+        order_n = 1
+    m = re.search(
+        r'Questions?\s+(\d+)\s*[-–—]\s*(\d+)',
+        str(group_title or ''),
+        flags=re.IGNORECASE,
+    )
+    if m:
+        try:
+            lo, hi = int(m.group(1)), int(m.group(2))
+        except (TypeError, ValueError):
+            return order_n
+        if lo <= order_n <= hi:
+            return order_n
+        return max(1, lo)
+    m2 = re.search(r'Questions?\s+(\d+)\b', str(group_title or ''), flags=re.IGNORECASE)
+    if m2:
+        try:
+            return max(1, int(m2.group(1)))
+        except (TypeError, ValueError):
+            pass
+    return order_n
+
+
 def _build_question_fields(
     raw: dict,
     *,
@@ -338,14 +366,16 @@ def _build_question_fields(
         if letterish:
             correct_answer = letterish[0] if len(letterish) == 1 else ','.join(letterish)
 
-    # Notes/summary/summary_box: ___ → [order] [order+1]… (qo‘lda: Questions 7–13 → [7]…[13])
-    # take.html inline fill hali 1..n slot ishlatadi; global_num = IELTS order (q.order dan).
+    # Notes/summary/summary_box: ___ → absolute IELTS blanks.
+    # Listening qo‘lda: order=17 (qator) lekin group_title Questions 31-40 → [31]…
+    # Reading: order=7 yoki Questions 7-13 → [7]…
+    blank_start = _blank_start_from_group_title(group_title, order=order)
     if q_type in (
         'fill_blank', 'summary_completion', 'notes_completion', 'sentence_completion',
         'table_completion', 'short_answer', 'summary_box',
     ) and question_text and '___' in question_text and '[' not in question_text:
         blank_i = 0
-        start_num = max(1, order)
+        start_num = max(1, blank_start)
 
         def _blank_repl(_m: re.Match) -> str:
             nonlocal blank_i
@@ -358,16 +388,17 @@ def _build_question_fields(
                 options_json['blanks_count'] = blank_i
             elif blank_i:
                 options_json['blanks_count'] = max(int(options_json.get('blanks_count') or 0), blank_i)
-    # OpenAI ba’zan [1]…[7] beradi — order=7 bo‘lsa [7]…[13] ga siljitish (manual CD bilan bir xil)
+    # Local [1]…[n] → absolute (group_title yoki order start)
     elif q_type in (
         'fill_blank', 'summary_completion', 'notes_completion', 'sentence_completion',
         'table_completion', 'short_answer', 'summary_box',
     ) and question_text and re.search(r'\[\d+\]', question_text):
         nums = [int(n) for n in re.findall(r'\[(\d+)\]', question_text)]
-        if nums and min(nums) == 1 and order >= 2 and max(nums) <= len(nums):
+        start_num = max(1, blank_start)
+        if nums and min(nums) == 1 and start_num >= 2 and max(nums) <= len(nums):
             question_text = re.sub(
                 r'\[(\d+)\]',
-                lambda m: f'[{order + int(m.group(1)) - 1}]',
+                lambda m: f'[{start_num + int(m.group(1)) - 1}]',
                 question_text,
             )
 
