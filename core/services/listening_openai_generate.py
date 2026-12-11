@@ -1,6 +1,7 @@
 """Admin: OpenAI Listening — script + savollar + multi-voice TTS audio."""
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
@@ -561,6 +562,61 @@ def _part_from_order(order: int) -> int:
     return 4
 
 
+def _flatten_nested_listening_questions(questions: list[dict]) -> list[dict]:
+    """OpenAI ba’zan 4 ta MCQ ni bitta qator ichidagi `questions` ro‘yxatiga joylaydi.
+
+    Har bir ichki element alohida savolga aylanadi: order = ota order + indeks,
+    stem -> question_text; group_title/instruction ota qatordan olinadi.
+    """
+    out: list[dict] = []
+    for q in questions:
+        if not isinstance(q, dict):
+            continue
+        subs = q.get('questions')
+        if not (isinstance(subs, list) and subs and all(isinstance(s, dict) for s in subs)):
+            out.append(q)
+            continue
+        try:
+            base = int(q.get('order') or 0)
+        except (TypeError, ValueError):
+            base = 0
+        parent = {k: v for k, v in q.items() if k != 'questions'}
+        for i, sub in enumerate(subs):
+            row = dict(parent)
+            row.update(sub)
+            row.pop('stem', None)
+            try:
+                row['order'] = int(sub.get('order') or 0) or (base + i)
+            except (TypeError, ValueError):
+                row['order'] = base + i
+            row['question_text'] = str(
+                sub.get('question_text') or sub.get('stem') or sub.get('text') or ''
+            ).strip()
+            out.append(row)
+    return out
+
+
+def _infer_listening_question_type(row: dict, order: int) -> str:
+    """question_type yo‘q bo‘lganda savol tuzilmasidan turini aniqlash.
+
+    matching: items + headings/matching_correct; mcq: kamida 2 variant;
+    notes: [n] yoki ___ bo‘shliqlar yoki correct_answers ro‘yxati.
+    """
+    items = row.get('items') if isinstance(row.get('items'), list) else []
+    headings = row.get('headings') if isinstance(row.get('headings'), list) else []
+    corr_map = row.get('matching_correct') if isinstance(row.get('matching_correct'), dict) else {}
+    options = row.get('options') if isinstance(row.get('options'), list) else []
+    if items and (headings or corr_map):
+        return 'matching_info' if 15 <= order <= 20 else 'matching_features'
+    if len([o for o in options if o]) >= 2:
+        return 'mcq'
+    text = str(row.get('question_text') or '')
+    answers = row.get('correct_answers') if isinstance(row.get('correct_answers'), list) else []
+    if _blank_count(text) or answers:
+        return 'notes_completion'
+    return ''
+
+
 def _enrich_listening_questions(questions: list[dict]) -> list[dict]:
     """Part/order/MCQ options ni mock Listening formatiga yaqinlashtirish."""
     out: list[dict] = []
@@ -576,11 +632,24 @@ def _enrich_listening_questions(questions: list[dict]) -> list[dict]:
             order = len(out) + 1
             row['order'] = order
         row['part'] = _part_from_order(order)
+        # OpenAI “[1] ________” yozadi: bitta bo‘shliq = bitta [n] belgisi (ikkinchi chiziq emas)
+        if isinstance(row.get('question_text'), str) and re.search(r'\[\d+\]\s*_{2,}', row['question_text']):
+            row['question_text'] = re.sub(r'\[(\d+)\]\s*_{2,}', r'[\1]', row['question_text'])
         qt = str(row.get('question_type') or '').strip().lower().replace(' ', '_').replace('-', '_')
         # Blueprint: form/notes aliaslari notes_completion ga — short_answer ga tushib qolmasin
         if qt in ('fill_blank', 'table_completion', 'summary_completion'):
             qt = 'notes_completion'
+        if not qt:
+            # OpenAI ko‘pincha question_type yozmaydi — tuzilmadan aniqlaymiz
+            qt = _infer_listening_question_type(row, order)
         row['question_type'] = qt
+        # MCQ: stem bo‘sh bo‘lsa, instruction ichidagi savolni olamiz (Choose TWO ...)
+        if qt == 'mcq' and not str(row.get('question_text') or '').strip():
+            instr = str(row.get('instruction') or '').strip()
+            m = re.search(r'\.\s+(?=[A-Z][^.?]*\?)(.+)$', instr)
+            if m:
+                row['question_text'] = m.group(1).strip()
+                row['instruction'] = instr[:m.start() + 1].strip()
         # MCQ: options majburiy — string ro‘yxatni dictga aylantirish
         if qt == 'mcq':
             opts = row.get('options')
@@ -642,6 +711,59 @@ def _enrich_listening_questions(questions: list[dict]) -> list[dict]:
 
 def _blank_count(text: str) -> int:
     return len(re.findall(r'_{2,}|\[[^\]]+\]', text or ''))
+
+
+_LISTENING_BLUEPRINT_BANDS = (
+    (1, 10, 'Form 1–10'),
+    (11, 14, 'MCQ 11–14'),
+    (15, 20, 'Map 15–20'),
+    (21, 22, 'Choose TWO 21–22'),
+    (23, 26, 'MCQ 23–26'),
+    (27, 30, 'Matching 27–30'),
+    (31, 40, 'Notes 31–40'),
+)
+
+
+def _listening_scaffold_gap_errors(questions: list[dict]) -> list[str]:
+    """OpenAI bermagan yoki noto‘g‘ri bloklar.
+
+    _ensure_listening_blueprint bunday bloklarni namunaviy matn bilan to‘ldiradi;
+    bunday matnlar audio bilan bog‘liq emas — shuning uchun ularni xato sifatida qaytaramiz
+    (qayta urinish yoki aniq xabar), jim saqlamaymiz.
+    """
+    def _sig(q: dict) -> tuple:
+        opts = q.get('options') if isinstance(q.get('options'), list) else []
+        items = q.get('items') if isinstance(q.get('items'), list) else []
+        return (
+            str(q.get('question_type') or ''),
+            str(q.get('question_text') or '').strip(),
+            len([o for o in opts if isinstance(o, dict) and str(o.get('text') or '').strip()]),
+            len(items),
+        )
+
+    rows = [q for q in questions if isinstance(q, dict)]
+    before: dict[int, dict] = {}
+    for q in _enrich_listening_questions(copy.deepcopy(rows)):
+        try:
+            before[int(q.get('order') or 0)] = q
+        except (TypeError, ValueError):
+            continue
+    after = _ensure_listening_blueprint(copy.deepcopy(rows))
+    gap_orders: set[int] = set()
+    for q in after:
+        try:
+            o = int(q.get('order') or 0)
+        except (TypeError, ValueError):
+            continue
+        if o not in before or _sig(before[o]) != _sig(q):
+            gap_orders.add(o)
+    names = [
+        name for lo, hi, name in _LISTENING_BLUEPRINT_BANDS
+        if any(lo <= o <= hi for o in gap_orders)
+    ]
+    if not names:
+        return []
+    return ['OpenAI savol bloklarini to‘liq bermadi: ' + ', '.join(names)]
 
 
 def _ensure_listening_blueprint(questions: list[dict]) -> list[dict]:
@@ -1262,6 +1384,7 @@ def _normalize_listening_payload(data: dict, *, difficulty: str) -> dict:
         if qt in ('essay', 'summary_box'):
             continue
         cleaned_q.append(q)
+    cleaned_q = _flatten_nested_listening_questions(cleaned_q)
     cleaned_q = _enrich_listening_questions(cleaned_q)
     if len(parts) < 1:
         raise ValueError('OpenAI Listening parts/script qaytarmadi')
@@ -1426,6 +1549,7 @@ def generate_one_listening_bundle(
 
     paper = None
     paper_errs: list[str] = []
+    paper_gap_errs: list[str] = []
     for attempt in range(3):
         if attempt == 0:
             user_try = user_q
@@ -1457,13 +1581,15 @@ def generate_one_listening_bundle(
             raw_paper['parts'] = _listening_stub_parts()
         try:
             candidate = _normalize_listening_payload(raw_paper, difficulty=difficulty)
+            # OpenAI bermagan bloklar — scaffold bilan to‘ldirilsa ham, xato sifatida qayd etiladi
+            gap_errs = _listening_scaffold_gap_errors(candidate.get('questions') or [])
             candidate['questions'] = _ensure_listening_blueprint(candidate.get('questions') or [])
             _postprocess_notes_like_mock(candidate['questions'])
         except ValueError:
             if not paper_errs:
                 paper_errs = ['OpenAI savol JSON yaroqsiz']
             continue
-        errs = [
+        errs = gap_errs + [
             e for e in _validate_listening_quality({**candidate, 'parts': _listening_quality_stub_parts()})
             if not e.startswith('Part ')
         ]
@@ -1474,7 +1600,7 @@ def generate_one_listening_bundle(
                 > _count_listening_mark_slots(paper['questions'])
             )
         if better:
-            paper, paper_errs = candidate, errs
+            paper, paper_errs, paper_gap_errs = candidate, errs, gap_errs
         if not paper_errs:
             break
     # Oxirgi himoya: scaffold yana bir marta — form/map/notes bo‘sh qolmasin
@@ -1482,7 +1608,7 @@ def generate_one_listening_bundle(
         paper = dict(paper)
         paper['questions'] = _ensure_listening_blueprint(paper.get('questions') or [])
         _postprocess_notes_like_mock(paper['questions'])
-        paper_errs = [
+        paper_errs = paper_gap_errs + [
             e for e in _validate_listening_quality({**paper, 'parts': _listening_quality_stub_parts()})
             if not e.startswith('Part ')
         ]

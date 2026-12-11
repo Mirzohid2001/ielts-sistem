@@ -15,7 +15,9 @@ from core.services.listening_openai_generate import (
     _enrich_listening_questions,
     _canonicalize_listening_row_orders,
     _ensure_listening_blueprint,
+    _flatten_nested_listening_questions,
     _flatten_segments,
+    _listening_scaffold_gap_errors,
     _normalize_listening_payload,
     _normalize_voice,
     _part_from_order,
@@ -828,3 +830,228 @@ class ListeningOpenAIAdminTests(TestCase):
         )
         resp = self.client.get(reverse('admin:core_test_change', args=[t.pk]))
         self.assertContains(resp, reverse('admin:core_test_generate_listening_openai'))
+
+
+def _real_openai_shape_rows():
+    """OpenAI haqiqiy javobidan olingan qatorlar: question_type YO‘Q, tuzilma bor."""
+    rows = [
+        {
+            'order': 1, 'part': 1, 'group_title': 'Questions 1-10',
+            'instruction': 'Complete the form below. Write ONE WORD AND/OR A NUMBER for each answer.',
+            'question_text': (
+                'Community Centre Booking Form\n\nExample\nName: John Smith\n\nPersonal details\n'
+                'Name: [1] \nContact number: [2] \nEmail: [3] \n\nCourse details\n'
+                'Course name: [4] \nStart date: [5] \nDuration: [6] weeks\n\n'
+                'Additional information\nPreferred time: [7] \nSpecial requirements: [8] \n'
+                'Payment method: [9] \nDiscount code: [10]'
+            ),
+            'correct_answers': ['Emily', '5551234', 'emily@example.com', 'Art Class', 'March 5',
+                                '6', 'Evening', 'Wheelchair access', 'Credit card', 'SPRING20'],
+        },
+        {
+            'order': 11, 'part': 2, 'group_title': 'Questions 11-14',
+            'instruction': 'Choose the correct letter, A, B or C.',
+            'question_text': 'Community Garden Volunteer Talk',
+            'options': [
+                {'letter': 'a', 'text': 'To learn about organic farming techniques.'},
+                {'letter': 'b', 'text': 'To meet new people in the community.'},
+                {'letter': 'c', 'text': 'To gain experience for a future career.'},
+            ],
+            'correct_answer': 'b',
+        },
+    ]
+    for o in (12, 13, 14):
+        rows.append({
+            'order': o, 'part': 2, 'group_title': 'Questions 11-14',
+            'instruction': 'Choose the correct letter, A, B or C.',
+            'question_text': f'Real OpenAI question {o}?',
+            'options': [
+                {'letter': 'a', 'text': 'First'}, {'letter': 'b', 'text': 'Second'},
+                {'letter': 'c', 'text': 'Third'},
+            ],
+            'correct_answer': 'a',
+        })
+    rows.append({
+        'order': 15, 'part': 2, 'group_title': 'Questions 15-20',
+        'instruction': 'Label the map below. Choose the correct letter, A-H, for each answer.',
+        'question_text': 'The map shows the layout of the community farm. Letters A–H mark different locations.',
+        'items': [{'id': str(n), 'text': name} for n, name in zip(
+            range(15, 21), ['Entrance', 'Vegetable Patch', 'Tool Shed', 'Greenhouse', 'Compost Area', 'Picnic Area'],
+        )],
+        'headings': [{'id': L, 'text': L.upper()} for L in 'abcdefgh'],
+        'matching_correct': {'15': 'a', '16': 'b', '17': 'c', '18': 'd', '19': 'e', '20': 'f'},
+    })
+    rows.append({
+        'order': 21, 'part': 3, 'group_title': 'Questions 21-22',
+        'instruction': (
+            'Choose TWO letters, A-E. Which TWO factors are most important for the success of the research project?'
+        ),
+        'options': [
+            {'letter': 'a', 'text': 'Funding availability'}, {'letter': 'b', 'text': 'Team collaboration'},
+            {'letter': 'c', 'text': 'Access to data'}, {'letter': 'd', 'text': 'Public interest'},
+            {'letter': 'e', 'text': 'Technological support'},
+        ],
+        'correct_answers': ['b', 'c'],
+    })
+    for o in (23, 24, 25, 26):
+        rows.append({
+            'order': o, 'part': 3, 'group_title': 'Questions 23-26',
+            'instruction': 'Choose the correct letter, A, B or C.',
+            'question_text': f'Real OpenAI question {o}?',
+            'options': [
+                {'letter': 'a', 'text': 'One'}, {'letter': 'b', 'text': 'Two'}, {'letter': 'c', 'text': 'Three'},
+            ],
+            'correct_answer': 'b',
+        })
+    rows.append({
+        'order': 27, 'part': 3, 'group_title': 'Questions 27-30',
+        'instruction': (
+            'What comment… Choose FOUR answers from the box and select the correct letter, A-F, '
+            'next to Questions 27-30.'
+        ),
+        'items': [{'id': str(n), 'text': f'Speaker {n}'} for n in range(27, 31)],
+        'headings': [{'id': L, 'text': f'Comment {L.upper()}'} for L in 'abcdef'],
+        'matching_correct': {'27': 'a', '28': 'd', '29': 'c', '30': 'e'},
+    })
+    rows.append({
+        'order': 31, 'part': 4, 'group_title': 'Questions 31-40',
+        'instruction': 'Complete the notes below. Write ONE WORD ONLY for each answer.',
+        'question_text': (
+            'Lecture on the History of Scientific Discoveries\n\nIntroduction\n- Overview of key scientific [31] \n\n'
+            'Early Discoveries\n- Focus on ancient [32] \n- Contributions of early [33] \n\n'
+            'Middle Ages\n- Development of scientific [34] \n- Influence of [35] scholars\n\n'
+            'Renaissance\n- Revival of [36] thought\n- Invention of the [37] \n\n'
+            'Modern Era\n- Rise of [38] sciences\n- Impact of technological [39] \n\n'
+            'Conclusion\n- Future [40] in scientific research'
+        ),
+        'correct_answers': ['discoveries', 'civilizations', 'philosophers', 'methods', 'Islamic',
+                            'classical', 'telescope', 'natural', 'advancements', 'trends'],
+    })
+    return rows
+
+
+class ListeningOpenAIRealShapeTests(TestCase):
+    """OpenAI question_type yubormagan javob: real matn saqlansin, shablon yozilmasin."""
+
+    def test_rows_without_question_type_keep_openai_text(self):
+        data = _normalize_listening_payload(
+            {'title': 'T', 'difficulty': 'medium', 'parts': _sample_rich_parts(),
+             'questions': _real_openai_shape_rows()},
+            difficulty='medium',
+        )
+        out = {q['order']: q for q in _ensure_listening_blueprint(data['questions'])}
+        self.assertEqual(out[1]['question_type'], 'notes_completion')
+        self.assertIn('Community Centre Booking Form', out[1]['question_text'])
+        self.assertEqual(out[11]['question_type'], 'mcq')
+        self.assertEqual(out[11]['question_text'], 'Community Garden Volunteer Talk')
+        self.assertEqual(out[15]['question_type'], 'matching_info')
+        self.assertEqual(out[27]['question_type'], 'matching_features')
+        self.assertIn('Lecture on the History of Scientific Discoveries', out[31]['question_text'])
+        self.assertEqual(out[21]['question_type'], 'mcq')
+        self.assertEqual(out[21]['max_choices'], 2)
+        self.assertIn('Which TWO factors', out[21]['question_text'])
+        blob = ' '.join(str(q.get('question_text') or '') for q in out.values())
+        self.assertNotIn('What does the speaker say in question', blob)
+        self.assertNotIn('Community Centre — Booking Form', blob)
+        self.assertNotIn('Finding 27', str(out[27].get('items')))
+
+    def test_complete_openai_shape_has_no_gap_errors(self):
+        data = _normalize_listening_payload(
+            {'title': 'T', 'difficulty': 'medium', 'parts': _sample_rich_parts(),
+             'questions': _real_openai_shape_rows()},
+            difficulty='medium',
+        )
+        self.assertEqual(_listening_scaffold_gap_errors(data['questions']), [])
+
+    def test_thin_paper_reports_missing_blocks(self):
+        data = _normalize_listening_payload(
+            {'title': 'T', 'difficulty': 'medium', 'parts': _sample_rich_parts(),
+             'questions': [q for q in _real_openai_shape_rows() if q['order'] == 31]},
+            difficulty='medium',
+        )
+        errs = _listening_scaffold_gap_errors(data['questions'])
+        self.assertEqual(len(errs), 1)
+        self.assertIn('Form 1–10', errs[0])
+        self.assertIn('Matching 27–30', errs[0])
+        self.assertNotIn('Notes 31–40', errs[0])
+
+    def test_infers_question_type_from_structure(self):
+        rows = _enrich_listening_questions([
+            {'order': 12, 'options': [{'letter': 'a', 'text': 'x'}, {'letter': 'b', 'text': 'y'}]},
+            {'order': 15, 'items': [{'id': '15', 'text': 'A'}], 'headings': [{'id': 'a', 'text': 'A'}]},
+            {'order': 27, 'items': [{'id': '27', 'text': 'A'}], 'matching_correct': {'27': 'a'}},
+            {'order': 31, 'question_text': 'Notes [31] and [32]', 'correct_answers': ['a', 'b']},
+        ])
+        types = {r['order']: r['question_type'] for r in rows}
+        self.assertEqual(types, {12: 'mcq', 15: 'matching_info', 27: 'matching_features', 31: 'notes_completion'})
+
+    def test_nested_mcq_block_is_flattened_to_orders(self):
+        nested = {
+            'order': 11, 'part': 2, 'group_title': 'Questions 11-14',
+            'instruction': 'Choose the correct letter, A, B or C.',
+            'questions': [
+                {
+                    'stem': f'Stem {i}?',
+                    'options': [{'letter': 'a', 'text': 'A1'}, {'letter': 'b', 'text': 'B1'},
+                                {'letter': 'c', 'text': 'C1'}],
+                    'correct_answer': 'a',
+                }
+                for i in range(4)
+            ],
+        }
+        out = _flatten_nested_listening_questions([nested])
+        self.assertEqual([r['order'] for r in out], [11, 12, 13, 14])
+        self.assertEqual(out[0]['question_text'], 'Stem 0?')
+        self.assertEqual(out[3]['group_title'], 'Questions 11-14')
+        self.assertTrue(all('questions' not in r for r in out))
+
+    def test_marker_followed_by_underscores_counts_once(self):
+        rows = _enrich_listening_questions([{
+            'order': 1, 'question_type': 'notes_completion',
+            'question_text': 'Name: [1] ________ Smith\nEmail: [2] ______',
+            'correct_answers': ['John', 'x'],
+        }])
+        self.assertEqual(rows[0]['question_text'], 'Name: [1] Smith\nEmail: [2]')
+
+    def test_nested_and_underscore_output_passes_quality(self):
+        rows = _real_openai_shape_rows()
+        rows[0]['question_text'] = rows[0]['question_text'].replace('[1] ', '[1] ________ ')
+        mcq = [r for r in rows if r['order'] in (11, 12, 13, 14)]
+        rows = [r for r in rows if r['order'] not in (11, 12, 13, 14)]
+        rows.append({
+            'order': 11, 'part': 2, 'group_title': 'Questions 11-14',
+            'instruction': 'Choose the correct letter, A, B or C.',
+            'questions': [
+                {'stem': r['question_text'], 'options': r['options'], 'correct_answer': r['correct_answer']}
+                for r in mcq
+            ],
+        })
+        data = _normalize_listening_payload(
+            {'title': 'T', 'difficulty': 'medium', 'parts': _sample_rich_parts(), 'questions': rows},
+            difficulty='medium',
+        )
+        self.assertEqual(_listening_scaffold_gap_errors(data['questions']), [])
+        filled = _ensure_listening_blueprint(data['questions'])
+        quality = [
+            e for e in _validate_listening_quality({**data, 'questions': filled, 'parts': [
+                {'part': i, 'segments': [{'text': 'x' * 500} for _ in range(12)]} for i in range(1, 5)
+            ]})
+            if not e.startswith('Part ')
+        ]
+        self.assertEqual(quality, [])
+        orders = sorted(q['order'] for q in filled)
+        self.assertEqual(orders, [1, 11, 12, 13, 14, 15, 21, 23, 24, 25, 26, 27, 31])
+
+    @patch('core.services.listening_openai_generate.synthesize_listening_audio')
+    @patch('core.services.listening_openai_generate._call_openai_json')
+    def test_generate_refuses_placeholder_fill(self, mock_json, mock_tts):
+        thin = {
+            'title': 'Thin', 'difficulty': 'medium', 'parts': _sample_rich_parts(),
+            'questions': [q for q in _real_openai_shape_rows() if q['order'] == 31],
+        }
+        mock_json.side_effect = lambda *a, **k: dict(thin)
+        with self.assertRaises(ValueError) as ctx:
+            generate_one_listening_bundle(difficulty='medium', with_audio=False)
+        self.assertIn('OpenAI savol bloklarini', str(ctx.exception))
+        self.assertEqual(mock_json.call_count, 3)
+        mock_tts.assert_not_called()
