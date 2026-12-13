@@ -371,9 +371,16 @@ class ListeningOpenAIUnitTests(TestCase):
         self.assertEqual(by_order[31]['question_type'], 'notes_completion')
         self.assertIn('[31]', by_order[31]['question_text'])
         self.assertIn('[40]', by_order[31]['question_text'])
-        for i in (11, 12, 13, 14, 15, 16, 21, 22, 23, 24, 25, 26):
+        for i in (11, 12, 13, 14, 15, 16):
             self.assertEqual(by_order[i]['question_type'], 'mcq')
             self.assertEqual(int(by_order[i].get('max_choices') or 1), 1)
+        p3_singles = [
+            o for o in range(21, 27)
+            if o in by_order
+            and by_order[o]['question_type'] == 'mcq'
+            and int(by_order[o].get('max_choices') or 1) < 2
+        ]
+        self.assertGreaterEqual(len(p3_singles), 4)
         stub_parts = [
             {'part': i, 'segments': [{'text': 'x' * 500} for _ in range(12)]}
             for i in range(1, 5)

@@ -718,46 +718,59 @@ _LISTENING_BLUEPRINT_BANDS = (
 )
 
 
+_LISTENING_PLACEHOLDER_MARKERS = (
+    'What does the speaker say in question',
+    'What is the main point in question',
+    'Community Centre — Booking Form',
+    'Option A for question',
+    'Option B for question',
+    'Match comments to findings',
+    'The map shows the site. Letters A–H mark locations.',
+    'Finding 27',
+    'Point A about the study',
+    'Point A about the topic',
+)
+
+
 def _listening_scaffold_gap_errors(questions: list[dict]) -> list[str]:
-    """OpenAI bermagan yoki noto‘g‘ri bloklar.
+    """Ensure qachon soxta (placeholder) matn qo‘shganini aniqlash.
 
-    _ensure_listening_blueprint bunday bloklarni namunaviy matn bilan to‘ldiradi;
-    bunday matnlar audio bilan bog‘liq emas — shuning uchun ularni xato sifatida qaytaramiz
-    (qayta urinish yoki aniq xabar), jim saqlamaymiz.
+    OpenAI to‘liq qog‘oz bersa (Mock 11 yoki mapli variant) — o‘zgartirish bo‘lmasa OK.
+    Yetishmagan bloklarni scaffold bilan to‘ldirilsa, placeholder matnlar paydo bo‘ladi;
+    ularni jim saqlamaymiz (qayta urinish / aniq xato).
     """
-    def _sig(q: dict) -> tuple:
-        opts = q.get('options') if isinstance(q.get('options'), list) else []
-        items = q.get('items') if isinstance(q.get('items'), list) else []
-        return (
-            str(q.get('question_type') or ''),
-            str(q.get('question_text') or '').strip(),
-            len([o for o in opts if isinstance(o, dict) and str(o.get('text') or '').strip()]),
-            len(items),
-        )
-
     rows = [q for q in questions if isinstance(q, dict)]
-    before: dict[int, dict] = {}
-    for q in _enrich_listening_questions(copy.deepcopy(rows)):
-        try:
-            before[int(q.get('order') or 0)] = q
-        except (TypeError, ValueError):
-            continue
+    before_blob = ' '.join(
+        str(q.get('question_text') or '') for q in _enrich_listening_questions(copy.deepcopy(rows))
+    )
     after = _ensure_listening_blueprint(copy.deepcopy(rows))
+    after_blob = ' '.join(str(q.get('question_text') or '') for q in after)
+    items_blob = ' '.join(
+        str(it.get('text') if isinstance(it, dict) else it)
+        for q in after
+        for it in (q.get('items') if isinstance(q.get('items'), list) else [])
+    )
+    hay = after_blob + ' ' + items_blob
+    introduced = [
+        m for m in _LISTENING_PLACEHOLDER_MARKERS
+        if m in hay and m not in before_blob
+    ]
+    if not introduced:
+        return []
     gap_orders: set[int] = set()
     for q in after:
-        try:
-            o = int(q.get('order') or 0)
-        except (TypeError, ValueError):
-            continue
-        if o not in before or _sig(before[o]) != _sig(q):
-            gap_orders.add(o)
+        text = str(q.get('question_text') or '')
+        if any(m in text for m in introduced):
+            try:
+                gap_orders.add(int(q.get('order') or 0))
+            except (TypeError, ValueError):
+                pass
     names = [
         name for lo, hi, name in _LISTENING_BLUEPRINT_BANDS
         if any(lo <= o <= hi for o in gap_orders)
     ]
-    if not names:
-        return []
-    return ['OpenAI savol bloklarini to‘liq bermadi: ' + ', '.join(names)]
+    detail = ', '.join(names) if names else 'placeholder blocks'
+    return ['OpenAI savol bloklarini to‘liq bermadi: ' + detail]
 
 
 def _ensure_listening_blueprint(questions: list[dict]) -> list[dict]:
@@ -834,32 +847,7 @@ def _ensure_listening_blueprint(questions: list[dict]) -> list[dict]:
             'correct_answers': answers,
         }
 
-    # Part2 single MCQ 11–16 (hand-added Mock 11 uslubi — map majburiy emas)
-    for i in range(11, 17):
-        q = by_order.get(i)
-        need_new = (
-            q is None
-            or str(q.get('question_type') or '') != 'mcq'
-            or int(q.get('max_choices') or 1) >= 2
-            or _mcq_option_texts(q) < 3
-        )
-        # Agar 15–20 da matching_info (map) bo‘lsa — majburan MCQ bilan almashtirmaymiz
-        if i >= 15 and q and str(q.get('question_type') or '') == 'matching_info':
-            continue
-        if need_new:
-            by_order[i] = {
-                'order': i, 'part': 2, 'group_title': 'Questions 11-16',
-                'instruction': 'Choose the correct letter, A, B or C.',
-                'question_type': 'mcq',
-                'question_text': f'What does the speaker say in question {i}?',
-                'options': [
-                    {'letter': L, 'text': f'Option {L.upper()} for question {i}'}
-                    for L in 'abc'
-                ],
-                'correct_answer': 'b',
-            }
-
-    # Part2 Choose TWO covering 17–20 (ikki ta max_choices=2 yoki bitta map 15–20)
+    # Part2 map 15–20 (ixtiyoriy — ba’zi OpenAI javoblari / eski blueprint)
     map_ok = False
     for q in by_order.values():
         if str(q.get('question_type') or '') != 'matching_info':
@@ -869,6 +857,29 @@ def _ensure_listening_blueprint(questions: list[dict]) -> list[dict]:
         if max(len(items), len(corr)) >= 6:
             map_ok = True
             break
+
+    # Part2 single MCQ: map bo‘lsa 11–14; map yo‘q bo‘lsa 11–16 (Mock 11)
+    mcq_hi = 14 if map_ok else 16
+    for i in range(11, mcq_hi + 1):
+        q = by_order.get(i)
+        need_new = (
+            q is None
+            or str(q.get('question_type') or '') != 'mcq'
+            or int(q.get('max_choices') or 1) >= 2
+            or _mcq_option_texts(q) < 3
+        )
+        if need_new:
+            by_order[i] = {
+                'order': i, 'part': 2, 'group_title': f'Questions 11-{mcq_hi}',
+                'instruction': 'Choose the correct letter, A, B or C.',
+                'question_type': 'mcq',
+                'question_text': f'What does the speaker say in question {i}?',
+                'options': [
+                    {'letter': L, 'text': f'Option {L.upper()} for question {i}'}
+                    for L in 'abc'
+                ],
+                'correct_answer': 'b',
+            }
 
     def _choose_two_ok() -> bool:
         marks = 0
@@ -914,7 +925,19 @@ def _ensure_listening_blueprint(questions: list[dict]) -> list[dict]:
         if _mcq_option_texts(q) < need:
             _fill_mcq_options(q, need=need, stem=f'Q{order}')
 
-    # Part3 single MCQ 21–26
+    # Part3 single MCQ 21–26 (eski blueprintda Choose TWO=21 + MCQ 23–26 ham OK)
+    def _p3_single_count() -> int:
+        n = 0
+        for o in range(21, 27):
+            q = by_order.get(o)
+            if not q or str(q.get('question_type') or '') != 'mcq':
+                continue
+            if int(q.get('max_choices') or 1) >= 2:
+                continue
+            if _mcq_option_texts(q) >= 3:
+                n += 1
+        return n
+
     for i in range(21, 27):
         q = by_order.get(i)
         # Choose TWO qatori 21 da bo‘lishi mumkin (eski blueprint) — saqlaymiz
@@ -927,6 +950,8 @@ def _ensure_listening_blueprint(questions: list[dict]) -> list[dict]:
             or _mcq_option_texts(q) < 3
         )
         if need_new:
+            if _p3_single_count() >= 4:
+                continue
             by_order[i] = {
                 'order': i, 'part': 3, 'group_title': 'Questions 21-26',
                 'instruction': 'Choose the correct letter, A, B or C.',
