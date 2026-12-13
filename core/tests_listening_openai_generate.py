@@ -46,7 +46,9 @@ def _mcq(order: int, stem: str, correct: str = 'b', *, max_choices: int = 1, n_o
     row = {
         'order': order,
         'part': 2 if order <= 20 else 3,
-        'group_title': f'Questions {order}' if max_choices < 2 else 'Questions 21-22',
+        'group_title': (
+            f'Questions {order}-{order + 1}' if max_choices >= 2 else f'Questions {order}'
+        ),
         'instruction': (
             'Choose TWO letters, A-E.' if max_choices >= 2 else 'Choose the correct letter, A, B or C.'
         ),
@@ -81,13 +83,18 @@ def _sample_rich_parts():
         ],
         [
             ('fable', (
-                'Welcome to Willow Farm. On the map, letter A is the Main barn, '
-                'C is the Cafe, D the Pond, B the Car park, E the Orchard, and F the Gift shop.'
+                'Welcome to Willow Farm. The farm shop sells vegetables, visitors park near the barn, '
+                'the guided walk lasts one hour, and children under five enter free. '
+                'The cafe opens at nine and volunteers must bring boots. '
+                'Two free facilities are the car park and picnic area; guides emphasise safety and wildlife.'
             )),
         ],
         [
             ('nova', 'I think the survey shows a clear trend in city centres.'),
             ('echo', 'Yes, especially when comparing urban and rural samples.'),
+            ('nova', 'Sample size was small; they collected data using interviews; main limitation was time.'),
+            ('echo', 'Next year climate; funding from the council; students present via posters.'),
+            ('nova', 'Comment A about methods; Comment B; Comment C; Comment D about methods.'),
         ],
         [
             ('onyx', (
@@ -118,25 +125,29 @@ def _sample_rich_parts():
 
 
 def _sample_blueprint_paper(**overrides):
-    """Tonacademy Full Test layout — paper quality gate uchun."""
+    """Qo‘lda Full Listening Mock 11 uslubi — paper quality gate uchun."""
     form_lines = [
+        'Write NO MORE THAN TWO WORDS AND/OR A NUMBER for each answer.',
+        '',
         'Riverside Community Centre — Booking Form',
         'Example: Day of visit — Saturday',
         'Personal details',
-        '1 Surname ___',
-        '2 First name ___',
-        '3 Address: ___ Street',
-        '4 Postcode ___',
-        '5 Telephone ___',
+        '1 Surname [1]',
+        '2 First name [2]',
+        '3 Address: [3] Street',
+        '4 Postcode [4]',
+        '5 Telephone [5]',
         'Course details',
-        '6 Course name ___',
-        '7 Start date ___',
-        '8 Length of course: ___ weeks',
+        '6 Course name [6]',
+        '7 Start date [7]',
+        '8 Length of course: [8] weeks',
         'Additional information',
-        '9 Dietary needs ___',
-        '10 How did you hear? ___',
+        '9 Dietary needs [9]',
+        '10 How did you hear? [10]',
     ]
     notes_lines = [
+        'Write ONE WORD ONLY for each answer.',
+        '',
         'Glacial Landscapes — Lecture Notes',
         'Formation',
         '• Ice moves by [31]',
@@ -154,8 +165,7 @@ def _sample_blueprint_paper(**overrides):
     ]
     questions = [
         {
-            'order': 1, 'part': 1, 'group_title': 'Questions 1-10',
-            'instruction': 'Complete the form below. Write ONE WORD AND/OR A NUMBER for each answer.',
+            'order': 1, 'part': 1,
             'question_type': 'notes_completion',
             'question_text': '\n'.join(form_lines),
             'correct_answers': [
@@ -168,32 +178,23 @@ def _sample_blueprint_paper(**overrides):
         _mcq(12, 'Visitors should park near the?', 'a'),
         _mcq(13, 'The guided walk lasts?', 'c'),
         _mcq(14, 'Children under 5 are?', 'b'),
+        _mcq(15, 'The cafe opens at?', 'a'),
+        _mcq(16, 'Volunteers must bring?', 'c'),
+        _mcq(17, 'Which TWO facilities are free?', 'b', max_choices=2, n_opts=5),
+        _mcq(19, 'Which TWO points do guides emphasise?', 'b', max_choices=2, n_opts=5),
+        _mcq(21, 'The sample size was?', 'a'),
+        _mcq(22, 'They collected data using?', 'b'),
+        _mcq(23, 'The main limitation was?', 'c'),
+        _mcq(24, 'Next year they will study?', 'a'),
+        _mcq(25, 'Funding comes from?', 'b'),
+        _mcq(26, 'Students present findings via?', 'c'),
         {
-            'order': 15, 'part': 2, 'group_title': 'Questions 15-20',
-            'instruction': 'Label the map below. Choose the correct letter, A-H, for each answer.',
-            'question_type': 'matching_info',
-            'question_text': 'The map shows Willow Farm. Letters A–H mark buildings and paths.',
-            'items': [
-                {'id': str(n), 'text': name}
-                for n, name in enumerate(
-                    ['Main barn', 'Cafe', 'Pond', 'Car park', 'Orchard', 'Gift shop'], start=15
-                )
-            ],
-            'headings': [{'id': L, 'text': L.upper()} for L in 'abcdefgh'],
-            'matching_correct': {
-                '15': 'a', '16': 'c', '17': 'd', '18': 'b', '19': 'e', '20': 'f',
-            },
-        },
-        _mcq(21, 'Which TWO findings surprised the team?', 'b', max_choices=2, n_opts=5),
-        _mcq(23, 'The sample size was?', 'a'),
-        _mcq(24, 'They collected data using?', 'b'),
-        _mcq(25, 'The main limitation was?', 'c'),
-        _mcq(26, 'Next year they will study?', 'a'),
-        {
-            'order': 27, 'part': 3, 'group_title': 'Questions 27-30',
-            'instruction': 'What comment does each speaker make? Choose the correct letter, A-F.',
+            'order': 27, 'part': 3,
             'question_type': 'matching_features',
-            'question_text': 'Match each speaker comment.',
+            'question_text': (
+                'What comment does each speaker make? Choose FOUR answers from the box '
+                'and write the correct letter, A-F, next to Questions 27-30.'
+            ),
             'items': [
                 {'id': '27', 'text': 'Speaker A view'},
                 {'id': '28', 'text': 'Speaker B view'},
@@ -206,8 +207,7 @@ def _sample_blueprint_paper(**overrides):
             'matching_correct': {'27': 'a', '28': 'b', '29': 'c', '30': 'd'},
         },
         {
-            'order': 31, 'part': 4, 'group_title': 'Questions 31-40',
-            'instruction': 'Complete the notes below. Write ONE WORD ONLY for each answer.',
+            'order': 31, 'part': 4,
             'question_type': 'notes_completion',
             'question_text': '\n'.join(notes_lines),
             'correct_answers': [
@@ -344,7 +344,7 @@ class ListeningOpenAIUnitTests(TestCase):
         self.assertEqual(rows[1]['question_type'], 'notes_completion')
 
     def test_ensure_blueprint_restores_missing_bands(self):
-        """Map / Choose TWO / Part4 notes yo‘q bo‘lsa — qo‘lda mock ketma-ketligi scaffold."""
+        """MCQ / Choose TWO / matching / Part4 notes yo‘q bo‘lsa — qo‘lda mock ketma-ketligi scaffold."""
         thin = [
             {
                 'order': 1, 'part': 1, 'group_title': 'Questions 1-10',
@@ -363,15 +363,17 @@ class ListeningOpenAIUnitTests(TestCase):
         by_order = {int(q['order']): q for q in fixed}
         self.assertEqual(by_order[1]['question_type'], 'notes_completion')
         self.assertIn('[1]', by_order[1]['question_text'])
-        self.assertEqual(by_order[15]['question_type'], 'matching_info')
-        self.assertEqual(by_order[21]['question_type'], 'mcq')
-        self.assertEqual(int(by_order[21].get('max_choices') or 1), 2)
+        self.assertEqual(by_order[17]['question_type'], 'mcq')
+        self.assertEqual(int(by_order[17].get('max_choices') or 1), 2)
+        self.assertEqual(by_order[19]['question_type'], 'mcq')
+        self.assertEqual(int(by_order[19].get('max_choices') or 1), 2)
         self.assertEqual(by_order[27]['question_type'], 'matching_features')
         self.assertEqual(by_order[31]['question_type'], 'notes_completion')
         self.assertIn('[31]', by_order[31]['question_text'])
         self.assertIn('[40]', by_order[31]['question_text'])
-        for i in (11, 12, 13, 14, 23, 24, 25, 26):
+        for i in (11, 12, 13, 14, 15, 16, 21, 22, 23, 24, 25, 26):
             self.assertEqual(by_order[i]['question_type'], 'mcq')
+            self.assertEqual(int(by_order[i].get('max_choices') or 1), 1)
         stub_parts = [
             {'part': i, 'segments': [{'text': 'x' * 500} for _ in range(12)]}
             for i in range(1, 5)
@@ -439,6 +441,8 @@ class ListeningOpenAIUnitTests(TestCase):
         ]
         _strip_listening_part_like_manual(fields)
         self.assertTrue(all('part' not in f['options_json'] for f in fields))
+        self.assertTrue(all('group_title' not in f['options_json'] for f in fields))
+        self.assertTrue(all(f['options_json'].get('ui_prompt_text_style') == 'engnovate' for f in fields))
 
     def test_validate_flags_mcq_without_options(self):
         data = _normalize_listening_payload(_sample_listening_payload(), difficulty='medium')
@@ -449,15 +453,14 @@ class ListeningOpenAIUnitTests(TestCase):
         errs = _validate_listening_quality(data)
         self.assertTrue(any('MCQ' in e for e in errs))
 
-    def test_validate_flags_missing_map_and_choose_two(self):
+    def test_validate_flags_missing_choose_two_without_map(self):
         data = _normalize_listening_payload(_sample_listening_payload(), difficulty='medium')
+        # Choose TWO larni olib tashlash — map yo‘q sampleda Part2/3 yetarli emas deb xato
         data['questions'] = [
             q for q in data['questions']
-            if q['question_type'] not in ('matching_info',)
-            and not (q['question_type'] == 'mcq' and int(q.get('max_choices') or 1) >= 2)
+            if not (q['question_type'] == 'mcq' and int(q.get('max_choices') or 1) >= 2)
         ]
         errs = _validate_listening_quality(data)
-        self.assertTrue(any('matching_info' in e or 'map' in e.lower() for e in errs))
         self.assertTrue(any('Choose TWO' in e for e in errs))
 
     def test_validate_flags_short_script_parts(self):
@@ -556,11 +559,17 @@ class ListeningOpenAIUnitTests(TestCase):
         self.assertGreaterEqual(len(bundle['question_fields']), 10)
         orders = [f['order'] for f in bundle['question_fields']]
         self.assertEqual(orders, list(range(1, len(orders) + 1)))
-        # Manual parity: part yo‘q; group_title IELTS bandni saqlaydi
-        self.assertTrue(all('part' not in (f.get('options_json') or {}) for f in bundle['question_fields']))
-        gts = {(f.get('options_json') or {}).get('group_title') for f in bundle['question_fields']}
-        self.assertTrue(any(gt and '1-10' in str(gt) for gt in gts))
-        self.assertTrue(any(gt and '31-40' in str(gt) for gt in gts))
+        # Manual parity: part/group_title/instruction yo‘q; ui stillari bor
+        for f in bundle['question_fields']:
+            oj = f.get('options_json') or {}
+            self.assertNotIn('part', oj)
+            self.assertNotIn('group_title', oj)
+            self.assertNotIn('instruction', oj)
+            self.assertEqual(oj.get('ui_prompt_text_style'), 'engnovate')
+        # IELTS raqamlar blank/item da qoladi
+        texts = ' '.join(str(f.get('question_text') or '') for f in bundle['question_fields'])
+        self.assertIn('[1]', texts)
+        self.assertIn('[31]', texts)
         self.assertGreaterEqual(mock_json.call_count, 2)
 
     @patch('core.services.listening_openai_generate.synthesize_listening_audio')
@@ -607,8 +616,14 @@ class ListeningOpenAIUnitTests(TestCase):
             Question.objects.filter(test=t).order_by('order').values_list('question_type', flat=True)
         )
         self.assertEqual(types[0], 'notes_completion')
-        self.assertIn('matching_info', types)
+        self.assertIn('mcq', types)
         self.assertIn('matching_features', types)
+        # Qo‘lda mock kabi: group_title/instruction options_json da yo‘q
+        for q in t.questions.all():
+            oj = q.options_json or {}
+            self.assertNotIn('group_title', oj)
+            self.assertNotIn('instruction', oj)
+            self.assertEqual(oj.get('ui_prompt_text_style'), 'engnovate')
 
     @patch('core.services.listening_openai_generate._call_openai_json')
     def test_without_audio_skips_tts(self, mock_json):
@@ -711,7 +726,9 @@ class ListeningOpenAIDeepTests(TestCase):
         self.assertContains(resp, 'listening-layout')
         self.assertContains(resp, 'audio/mpeg')
         self.assertContains(resp, 'Part 1')
-        self.assertContains(resp, 'Map labels')
+        # Qo‘lda mock uslubi: form + MCQ (+ Choose TWO), map majburiy emas
+        self.assertContains(resp, 'Booking Form')
+        self.assertContains(resp, 'Part 4')
         pgs = resp.context['part_groups']
         self.assertGreaterEqual(len(pgs), 2)
         # Listen From Here / part audio_start_time
@@ -833,10 +850,10 @@ class ListeningOpenAIAdminTests(TestCase):
 
 
 def _real_openai_shape_rows():
-    """OpenAI haqiqiy javobidan olingan qatorlar: question_type YO‘Q, tuzilma bor."""
+    """OpenAI haqiqiy javobidan: question_type YO‘Q, qo‘lda mock ketma-ketligi."""
     rows = [
         {
-            'order': 1, 'part': 1, 'group_title': 'Questions 1-10',
+            'order': 1, 'part': 1,
             'instruction': 'Complete the form below. Write ONE WORD AND/OR A NUMBER for each answer.',
             'question_text': (
                 'Community Centre Booking Form\n\nExample\nName: John Smith\n\nPersonal details\n'
@@ -848,21 +865,10 @@ def _real_openai_shape_rows():
             'correct_answers': ['Emily', '5551234', 'emily@example.com', 'Art Class', 'March 5',
                                 '6', 'Evening', 'Wheelchair access', 'Credit card', 'SPRING20'],
         },
-        {
-            'order': 11, 'part': 2, 'group_title': 'Questions 11-14',
-            'instruction': 'Choose the correct letter, A, B or C.',
-            'question_text': 'Community Garden Volunteer Talk',
-            'options': [
-                {'letter': 'a', 'text': 'To learn about organic farming techniques.'},
-                {'letter': 'b', 'text': 'To meet new people in the community.'},
-                {'letter': 'c', 'text': 'To gain experience for a future career.'},
-            ],
-            'correct_answer': 'b',
-        },
     ]
-    for o in (12, 13, 14):
+    for o in (11, 12, 13, 14, 15, 16):
         rows.append({
-            'order': o, 'part': 2, 'group_title': 'Questions 11-14',
+            'order': o, 'part': 2,
             'instruction': 'Choose the correct letter, A, B or C.',
             'question_text': f'Real OpenAI question {o}?',
             'options': [
@@ -871,31 +877,19 @@ def _real_openai_shape_rows():
             ],
             'correct_answer': 'a',
         })
-    rows.append({
-        'order': 15, 'part': 2, 'group_title': 'Questions 15-20',
-        'instruction': 'Label the map below. Choose the correct letter, A-H, for each answer.',
-        'question_text': 'The map shows the layout of the community farm. Letters A–H mark different locations.',
-        'items': [{'id': str(n), 'text': name} for n, name in zip(
-            range(15, 21), ['Entrance', 'Vegetable Patch', 'Tool Shed', 'Greenhouse', 'Compost Area', 'Picnic Area'],
-        )],
-        'headings': [{'id': L, 'text': L.upper()} for L in 'abcdefgh'],
-        'matching_correct': {'15': 'a', '16': 'b', '17': 'c', '18': 'd', '19': 'e', '20': 'f'},
-    })
-    rows.append({
-        'order': 21, 'part': 3, 'group_title': 'Questions 21-22',
-        'instruction': (
-            'Choose TWO letters, A-E. Which TWO factors are most important for the success of the research project?'
-        ),
-        'options': [
-            {'letter': 'a', 'text': 'Funding availability'}, {'letter': 'b', 'text': 'Team collaboration'},
-            {'letter': 'c', 'text': 'Access to data'}, {'letter': 'd', 'text': 'Public interest'},
-            {'letter': 'e', 'text': 'Technological support'},
-        ],
-        'correct_answers': ['b', 'c'],
-    })
-    for o in (23, 24, 25, 26):
+    for o, stem in ((17, 'Which TWO facilities matter?'), (19, 'Which TWO risks are discussed?')):
         rows.append({
-            'order': o, 'part': 3, 'group_title': 'Questions 23-26',
+            'order': o, 'part': 2,
+            'instruction': 'Choose TWO letters, A-E.',
+            'question_text': stem,
+            'options': [
+                {'letter': L, 'text': f'Option {L.upper()}'} for L in 'abcde'
+            ],
+            'correct_answers': ['b', 'c'],
+        })
+    for o in (21, 22, 23, 24, 25, 26):
+        rows.append({
+            'order': o, 'part': 3,
             'instruction': 'Choose the correct letter, A, B or C.',
             'question_text': f'Real OpenAI question {o}?',
             'options': [
@@ -904,7 +898,7 @@ def _real_openai_shape_rows():
             'correct_answer': 'b',
         })
     rows.append({
-        'order': 27, 'part': 3, 'group_title': 'Questions 27-30',
+        'order': 27, 'part': 3,
         'instruction': (
             'What comment… Choose FOUR answers from the box and select the correct letter, A-F, '
             'next to Questions 27-30.'
@@ -914,7 +908,7 @@ def _real_openai_shape_rows():
         'matching_correct': {'27': 'a', '28': 'd', '29': 'c', '30': 'e'},
     })
     rows.append({
-        'order': 31, 'part': 4, 'group_title': 'Questions 31-40',
+        'order': 31, 'part': 4,
         'instruction': 'Complete the notes below. Write ONE WORD ONLY for each answer.',
         'question_text': (
             'Lecture on the History of Scientific Discoveries\n\nIntroduction\n- Overview of key scientific [31] \n\n'
@@ -930,6 +924,7 @@ def _real_openai_shape_rows():
     return rows
 
 
+
 class ListeningOpenAIRealShapeTests(TestCase):
     """OpenAI question_type yubormagan javob: real matn saqlansin, shablon yozilmasin."""
 
@@ -943,13 +938,13 @@ class ListeningOpenAIRealShapeTests(TestCase):
         self.assertEqual(out[1]['question_type'], 'notes_completion')
         self.assertIn('Community Centre Booking Form', out[1]['question_text'])
         self.assertEqual(out[11]['question_type'], 'mcq')
-        self.assertEqual(out[11]['question_text'], 'Community Garden Volunteer Talk')
-        self.assertEqual(out[15]['question_type'], 'matching_info')
+        self.assertEqual(out[11]['question_text'], 'Real OpenAI question 11?')
+        self.assertEqual(out[15]['question_type'], 'mcq')
+        self.assertEqual(out[17]['max_choices'], 2)
         self.assertEqual(out[27]['question_type'], 'matching_features')
         self.assertIn('Lecture on the History of Scientific Discoveries', out[31]['question_text'])
         self.assertEqual(out[21]['question_type'], 'mcq')
-        self.assertEqual(out[21]['max_choices'], 2)
-        self.assertIn('Which TWO factors', out[21]['question_text'])
+        self.assertEqual(int(out[21].get('max_choices') or 1), 1)
         blob = ' '.join(str(q.get('question_text') or '') for q in out.values())
         self.assertNotIn('What does the speaker say in question', blob)
         self.assertNotIn('Community Centre — Booking Form', blob)
@@ -972,6 +967,7 @@ class ListeningOpenAIRealShapeTests(TestCase):
         errs = _listening_scaffold_gap_errors(data['questions'])
         self.assertEqual(len(errs), 1)
         self.assertIn('Form 1–10', errs[0])
+        self.assertIn('MCQ 11–16', errs[0])
         self.assertIn('Matching 27–30', errs[0])
         self.assertNotIn('Notes 31–40', errs[0])
 
@@ -1040,7 +1036,10 @@ class ListeningOpenAIRealShapeTests(TestCase):
         ]
         self.assertEqual(quality, [])
         orders = sorted(q['order'] for q in filled)
-        self.assertEqual(orders, [1, 11, 12, 13, 14, 15, 21, 23, 24, 25, 26, 27, 31])
+        self.assertEqual(
+            orders,
+            [1, 11, 12, 13, 14, 15, 16, 17, 19, 21, 22, 23, 24, 25, 26, 27, 31],
+        )
 
     @patch('core.services.listening_openai_generate.synthesize_listening_audio')
     @patch('core.services.listening_openai_generate._call_openai_json')

@@ -267,10 +267,11 @@ def _build_listening_questions_prompt(
         'campus research discussion; academic lecture (history or science)'
     )
     system = (
-        'You are a Cambridge IELTS Academic Listening item writer for Tonacademyuz CD exams. '
+        'You are a Cambridge IELTS Academic Listening item writer for Tonacademy CD exams. '
         'Return ONLY valid JSON with keys title, difficulty, questions (no audio parts yet). '
-        'Clone the PAPER LAYOUT of Tonacademyuz_IELTS_Listening_Full_Test_1.html exactly in structure. '
-        'Invent original content — do not copy published Cambridge scripts.'
+        'Match the PAPER LAYOUT of hand-added Full Listening Mock tests in the admin DB '
+        '(e.g. Mock 11): form notes → many Part2 MCQs including Choose TWO → Part3 MCQs → '
+        'matching_features → lecture notes. Invent original content — do not copy Cambridge.'
     )
     user = f"""Create the QUESTION PAPER only for Listening test {index} of {total}.
 
@@ -284,53 +285,47 @@ Return JSON:
   "questions": [ /* blocks below — COMPLETE */ ]
 }}
 
-MANDATORY BLOCKS (40 marks). Prefer multi-blank / multi-item rows like hand-added Full Listening mocks
-(not 40 tiny rows). Use IELTS numbers in blanks/items; row order keys below are band starts
-(system will store sequential DB orders 1..N like admin mocks):
+MANDATORY BLOCKS (40 marks) — same ketma-ketlik as hand-added Full Listening mocks
+(NOT a separate map/labelling block unless you truly need it; prefer MCQ like Mock 11).
+Use IELTS numbers in blanks/items; row order keys below are band starts
+(system will store sequential DB orders 1..N like admin mocks).
+Put full IELTS instruction text INSIDE question_text (hand-added style). You may also
+set instruction/group_title fields — the system strips those on save like manual mocks.
 
 
-1) Part1 form — ONE notes_completion, order=1, part=1, group_title="Questions 1-10"
-   instruction: "Complete the form below. Write ONE WORD AND/OR A NUMBER for each answer."
-   question_text MUST look like a real form (same ketma-ketlik as hand-added mocks):
-   - centred/title line (organisation + form name)
+1) Part1 form — ONE notes_completion, order=1, part=1
+   question_text MUST look like a real form (hand-added mock style):
+   - first lines: "Write NO MORE THAN TWO WORDS AND/OR A NUMBER for each answer."
+   - organisation + form title
    - "Example" filled line (NOT a blank)
    - section headings (Personal details / Course details / Additional information)
-   - exactly 10 blanks numbered [1]…[10] (absolute IELTS orders — NOT unlabeled ___)
+   - exactly 10 blanks numbered [1]…[10] (absolute IELTS — NOT unlabeled ___)
    correct_answers: 10 values; use | for alternatives (harbour|harbor, 14|14th|fourteenth)
 
-2) Part2 MCQ — FOUR mcq, orders 11,12,13,14, part=2, group_title="Questions 11-14"
-   instruction: "Choose the correct letter, A, B or C."
-   Each: full stem + options:[{{"letter":"a","text":"..."}},{{"letter":"b","text":"..."}},{{"letter":"c","text":"..."}}]
-   correct_answer: "a"|"b"|"c"
-   Optional shared block_title in question_text first line for context.
+2) Part2 single MCQ — SIX mcq, orders 11,12,13,14,15,16, part=2
+   Each: full stem + options a/b/c with full texts; correct_answer "a"|"b"|"c"
+   Optional shared talk title on first MCQ only.
 
-3) Part2 map — ONE matching_info, order=15, part=2, group_title="Questions 15-20"
-   instruction: "Label the map below. Choose the correct letter, A-H, for each answer."
-   question_text: 2–4 sentences describing the map scene (farm/campus/museum) and that letters A–H mark locations.
-   items: six {{"id":"15".."20","text":"place name"}}
-   headings: eight {{"id":"a".."h","text":"A"}} … "H" (letter labels)
-   matching_correct: map id→letter for all six
+3) Part2 Choose TWO — TWO mcq, orders 17 and 19, part=2, max_choices=2 each
+   (covers marks 17–18 and 19–20). Stem like "Which TWO …"; options A–E;
+   correct_answers: two letters e.g. ["b","c"]. Put "Choose TWO letters, A-E." in question_text.
 
-4) Part3 choose-two — ONE mcq, order=21, part=3, group_title="Questions 21-22", max_choices=2
-   instruction: "Choose TWO letters, A-E." + one sentence stem
-   options A–E full texts; correct_answers: two letters e.g. ["b","c"]
-
-5) Part3 MCQ — FOUR mcq, orders 23–26, part=3, group_title="Questions 23-26"
+4) Part3 single MCQ — SIX mcq, orders 21,22,23,24,25,26, part=3
    same A/B/C rules as (2)
 
-6) Part3 matching — ONE matching_features, order=27, part=3, group_title="Questions 27-30"
-   instruction: "What comment… Choose FOUR answers from the box and select the correct letter, A-F, next to Questions 27-30."
+5) Part3 matching — ONE matching_features, order=27, part=3
+   Full instruction in question_text (Choose FOUR answers from the box A–F, Questions 27–30).
    items ids 27–30; headings A–F with full comment sentences; matching_correct complete
 
-7) Part4 notes — ONE notes_completion, order=31, part=4, group_title="Questions 31-40"
-   instruction: "Complete the notes below. Write ONE WORD ONLY for each answer."
-   question_text: lecture notes with title + section headings + bullets;
-   exactly 10 blanks numbered [31]…[40] (absolute IELTS — NEVER local [1]…[10] on Part4)
-   correct_answers: 10 ONE-WORD answers ( | alternatives OK)
+6) Part4 notes — ONE notes_completion, order=31, part=4
+   question_text: "Write ONE WORD ONLY for each answer." + lecture title + section headings + bullets;
+   exactly 10 blanks numbered [31]…[40] (NEVER local [1]…[10] on Part4)
+   correct_answers: 10 ONE-WORD answers (| alternatives OK)
 
-STRICT: only these question_types: notes_completion, mcq, matching_info, matching_features.
+STRICT question_types: notes_completion, mcq, matching_features
+(optional matching_info only if you replace some Part2 MCQs with a real map — not required).
 Every MCQ must include full option texts. correct_answers length = blank count.
-Blank numbers MUST match IELTS orders ([1]…[10], [31]…[40]) like hand-added Listening mocks.
+Blank/item numbers MUST match IELTS orders like hand-added Listening mocks.
 """
     return system, user
 
@@ -715,10 +710,9 @@ def _blank_count(text: str) -> int:
 
 _LISTENING_BLUEPRINT_BANDS = (
     (1, 10, 'Form 1–10'),
-    (11, 14, 'MCQ 11–14'),
-    (15, 20, 'Map 15–20'),
-    (21, 22, 'Choose TWO 21–22'),
-    (23, 26, 'MCQ 23–26'),
+    (11, 16, 'MCQ 11–16'),
+    (17, 20, 'Choose TWO 17–20'),
+    (21, 26, 'MCQ 21–26'),
     (27, 30, 'Matching 27–30'),
     (31, 40, 'Notes 31–40'),
 )
@@ -840,8 +834,8 @@ def _ensure_listening_blueprint(questions: list[dict]) -> list[dict]:
             'correct_answers': answers,
         }
 
-    # Part2 MCQ 11–14
-    for i in range(11, 15):
+    # Part2 single MCQ 11–16 (hand-added Mock 11 uslubi — map majburiy emas)
+    for i in range(11, 17):
         q = by_order.get(i)
         need_new = (
             q is None
@@ -849,9 +843,12 @@ def _ensure_listening_blueprint(questions: list[dict]) -> list[dict]:
             or int(q.get('max_choices') or 1) >= 2
             or _mcq_option_texts(q) < 3
         )
+        # Agar 15–20 da matching_info (map) bo‘lsa — majburan MCQ bilan almashtirmaymiz
+        if i >= 15 and q and str(q.get('question_type') or '') == 'matching_info':
+            continue
         if need_new:
             by_order[i] = {
-                'order': i, 'part': 2, 'group_title': 'Questions 11-14',
+                'order': i, 'part': 2, 'group_title': 'Questions 11-16',
                 'instruction': 'Choose the correct letter, A, B or C.',
                 'question_type': 'mcq',
                 'question_text': f'What does the speaker say in question {i}?',
@@ -862,7 +859,7 @@ def _ensure_listening_blueprint(questions: list[dict]) -> list[dict]:
                 'correct_answer': 'b',
             }
 
-    # Part2 map 15–20
+    # Part2 Choose TWO covering 17–20 (ikki ta max_choices=2 yoki bitta map 15–20)
     map_ok = False
     for q in by_order.values():
         if str(q.get('question_type') or '') != 'matching_info':
@@ -872,23 +869,33 @@ def _ensure_listening_blueprint(questions: list[dict]) -> list[dict]:
         if max(len(items), len(corr)) >= 6:
             map_ok = True
             break
-    if not map_ok:
-        by_order[15] = {
-            'order': 15, 'part': 2, 'group_title': 'Questions 15-20',
-            'instruction': 'Label the map below. Choose the correct letter, A-H, for each answer.',
-            'question_type': 'matching_info',
-            'question_text': 'The map shows the site. Letters A–H mark locations.',
-            'items': [
-                {'id': str(n), 'text': name}
-                for n, name in enumerate(
-                    ['Main barn', 'Cafe', 'Pond', 'Car park', 'Orchard', 'Gift shop'], start=15,
-                )
-            ],
-            'headings': [{'id': L, 'text': L.upper()} for L in 'abcdefgh'],
-            'matching_correct': {
-                '15': 'a', '16': 'c', '17': 'd', '18': 'b', '19': 'e', '20': 'f',
-            },
-        }
+
+    def _choose_two_ok() -> bool:
+        marks = 0
+        for q in by_order.values():
+            if str(q.get('question_type') or '') != 'mcq':
+                continue
+            answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
+            letters = [str(a).strip().lower()[:1] for a in answers if str(a).strip()]
+            mc = int(q.get('max_choices') or 1)
+            if (mc >= 2 or len(set(letters)) >= 2) and _mcq_option_texts(q) >= 5:
+                marks += max(mc, len(set(letters)), 2)
+        return marks >= 4
+
+    if not map_ok and not _choose_two_ok():
+        for order, stem in ((17, 'Which TWO facilities are mentioned?'), (19, 'Which TWO points do the speakers agree on?')):
+            by_order[order] = {
+                'order': order, 'part': 2, 'group_title': f'Questions {order}-{order + 1}',
+                'instruction': 'Choose TWO letters, A-E.',
+                'question_type': 'mcq', 'max_choices': 2,
+                'question_text': stem,
+                'options': [
+                    {'letter': L, 'text': f'Point {L.upper()} about the topic'}
+                    for L in 'abcde'
+                ],
+                'correct_answers': ['b', 'd'],
+                'correct_answer': 'b,d',
+            }
 
     # Barcha MCQ variantlari
     for order, q in list(by_order.items()):
@@ -907,34 +914,12 @@ def _ensure_listening_blueprint(questions: list[dict]) -> list[dict]:
         if _mcq_option_texts(q) < need:
             _fill_mcq_options(q, need=need, stem=f'Q{order}')
 
-    # Part3 Choose TWO (21–22)
-    choose_two = False
-    for q in by_order.values():
-        if str(q.get('question_type') or '') != 'mcq':
-            continue
-        answers = q.get('correct_answers') if isinstance(q.get('correct_answers'), list) else []
-        letters = [str(a).strip().lower()[:1] for a in answers if str(a).strip()]
-        mc = int(q.get('max_choices') or 1)
-        if (mc >= 2 or len(set(letters)) >= 2) and _mcq_option_texts(q) >= 5:
-            choose_two = True
-            break
-    if not choose_two:
-        by_order[21] = {
-            'order': 21, 'part': 3, 'group_title': 'Questions 21-22',
-            'instruction': 'Choose TWO letters, A-E.',
-            'question_type': 'mcq', 'max_choices': 2,
-            'question_text': 'Which TWO points do the speakers agree on?',
-            'options': [
-                {'letter': L, 'text': f'Point {L.upper()} about the study'}
-                for L in 'abcde'
-            ],
-            'correct_answers': ['b', 'd'],
-            'correct_answer': 'b,d',
-        }
-
-    # Part3 MCQ 23–26
-    for i in range(23, 27):
+    # Part3 single MCQ 21–26
+    for i in range(21, 27):
         q = by_order.get(i)
+        # Choose TWO qatori 21 da bo‘lishi mumkin (eski blueprint) — saqlaymiz
+        if q and str(q.get('question_type') or '') == 'mcq' and int(q.get('max_choices') or 1) >= 2:
+            continue
         need_new = (
             q is None
             or str(q.get('question_type') or '') != 'mcq'
@@ -943,7 +928,7 @@ def _ensure_listening_blueprint(questions: list[dict]) -> list[dict]:
         )
         if need_new:
             by_order[i] = {
-                'order': i, 'part': 3, 'group_title': 'Questions 23-26',
+                'order': i, 'part': 3, 'group_title': 'Questions 21-26',
                 'instruction': 'Choose the correct letter, A, B or C.',
                 'question_type': 'mcq',
                 'question_text': f'What is the main point in question {i}?',
@@ -1220,18 +1205,18 @@ def _validate_listening_quality(data: dict) -> list[str]:
         and _question_part_band(q) == 2
         and int(q.get('max_choices') or 1) < 2
     ]
-    if len(p2_mcq) < 3:
-        errors.append(f'Part2 MCQ kam: {len(p2_mcq)} (kamida 3–4 ta, Questions 11–14)')
-
     maps = [q for q in questions if str(q.get('question_type') or '').lower() == 'matching_info']
     map_items = 0
     for q in maps:
         items = q.get('items') if isinstance(q.get('items'), list) else []
         map_items = max(map_items, len(items))
-    if map_items < 6:
-        errors.append('Part2 map matching_info yo‘q yoki items < 6 (Questions 15–20)')
+    # Qo‘lda mocklar: Part2 ko‘pincha MCQ (+ Choose TWO); map ixtiyoriy
+    if map_items < 6 and len(p2_mcq) < 4:
+        errors.append(
+            f'Part2 yetarli emas: single MCQ={len(p2_mcq)} (kamida 4) yoki map items={map_items} (kamida 6)'
+        )
 
-    choose_two = False
+    choose_two_marks = 0
     for q in questions:
         if str(q.get('question_type') or '').lower() != 'mcq':
             continue
@@ -1248,14 +1233,13 @@ def _validate_listening_quality(data: dict) -> list[str]:
         ca = str(q.get('correct_answer') or '')
         if len(letters) < 2 and ',' in ca:
             letters = [x.strip()[:1] for x in ca.split(',') if x.strip()[:1].isalpha()]
-        if mc >= 2 and len(set(letters)) >= 2:
-            choose_two = True
-            break
-        if len(set(letters)) >= 2:
-            choose_two = True
-            break
-    if not choose_two:
-        errors.append('Part3 Choose TWO MCQ yo‘q (max_choices=2 + 2 ta to‘g‘ri harf, A–E)')
+        if (mc >= 2 or len(set(letters)) >= 2) and len(set(letters)) >= 2:
+            choose_two_marks += max(mc, len(set(letters)), 2)
+    # Map 6 item bo‘lsa Choose TWO shart emas; aks holda kamida 4 ball (ikki Choose TWO)
+    if map_items < 6 and choose_two_marks < 4:
+        errors.append(
+            'Part2/3 Choose TWO yetarli emas (kamida 2 ta max_choices=2 yoki map 15–20)'
+        )
 
     p3_mcq = [
         q for q in questions
@@ -1263,8 +1247,8 @@ def _validate_listening_quality(data: dict) -> list[str]:
         and _question_part_band(q) == 3
         and int(q.get('max_choices') or 1) < 2
     ]
-    if len(p3_mcq) < 3:
-        errors.append(f'Part3 single MCQ kam: {len(p3_mcq)} (kamida 3–4 ta, Questions 23–26)')
+    if len(p3_mcq) < 4:
+        errors.append(f'Part3 single MCQ kam: {len(p3_mcq)} (kamida 4–6 ta, Questions 21–26)')
 
     feats = [
         q for q in questions
@@ -1501,12 +1485,28 @@ def _canonicalize_listening_row_orders(questions: list[dict]) -> list[dict]:
 
 
 def _strip_listening_part_like_manual(fields_list: list[dict]) -> None:
-    """Ruchnoy mocklar part saqlamaydi — take UI slot bo‘yicha Part 1–4 ga bo‘ladi."""
+    """Ruchnoy Full Listening Mock bilan bir xil options_json.
+
+    Qo‘lda: part/group_title/instruction yo‘q; instruction matni question_text ichida;
+    ui_instruction_box_style + ui_prompt_text_style bor. Take UI Part ni display
+    slot (1–10/11–20/…) bo‘yicha ajratadi; Listeningda alohida shart bloki
+    (shart_text) chiqmasligi kerak — aks holda OpenAI testlari boshqacha joylashadi.
+    """
     for f in fields_list:
+        text = str(f.get('question_text') or '').strip()
         oj = f.get('options_json')
-        if isinstance(oj, dict):
-            oj.pop('part', None)
-            oj.pop('section', None)
+        if not isinstance(oj, dict):
+            oj = {}
+            f['options_json'] = oj
+        instr = str(oj.get('instruction') or '').strip()
+        if instr and instr.lower() not in text.lower()[:200]:
+            f['question_text'] = f'{instr}\n\n{text}' if text else instr
+        oj.pop('part', None)
+        oj.pop('section', None)
+        oj.pop('group_title', None)
+        oj.pop('instruction', None)
+        oj.setdefault('ui_instruction_box_style', 'engnovate-red')
+        oj.setdefault('ui_prompt_text_style', 'engnovate')
 
 
 def generate_one_listening_bundle(
@@ -1568,8 +1568,8 @@ def generate_one_listening_bundle(
                 user_try = (
                     user_q
                     + '\n\nCRITICAL: previous reply was only a partial paper. START OVER. '
-                    'Return ALL blocks: form 1–10, MCQ 11–14, map 15–20, Choose TWO 21–22, '
-                    'MCQ 23–26, matching 27–30, notes 31–40.\nPrevious errors:\n- '
+                    'Return ALL blocks like hand-added mocks: form 1–10, MCQ 11–16, '
+                    'Choose TWO 17–20, MCQ 21–26, matching 27–30, notes 31–40.\nPrevious errors:\n- '
                     + err_lines
                 )
                 temp = 0.15
