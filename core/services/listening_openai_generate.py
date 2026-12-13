@@ -645,11 +645,35 @@ def _enrich_listening_questions(questions: list[dict]) -> list[dict]:
             if m:
                 row['question_text'] = m.group(1).strip()
                 row['instruction'] = instr[:m.start() + 1].strip()
-        # MCQ: options majburiy — string ro‘yxatni dictga aylantirish
+        # Matching: OpenAI ba’zan items/headings ni {"27":"…"} dict qilib yuboradi
+        if qt in ('matching_info', 'matching_features', 'matching_headings', 'classification') or qt.startswith('matching'):
+            for key in ('items', 'headings'):
+                raw_map = row.get(key)
+                if isinstance(raw_map, dict) and raw_map:
+                    row[key] = [
+                        {'id': str(k).strip().lower() if key == 'headings' else str(k).strip(),
+                         'text': str(v).strip()}
+                        for k, v in raw_map.items()
+                        if str(v).strip()
+                    ]
+            corr = row.get('matching_correct')
+            if isinstance(corr, dict) and corr:
+                row['matching_correct'] = {
+                    str(k).strip(): str(v).strip().lower()[:1]
+                    for k, v in corr.items()
+                    if str(v).strip()
+                }
+        # MCQ: options majburiy — list yoki {"a":"…"} dict
         if qt == 'mcq':
             opts = row.get('options')
             cleaned = []
-            if isinstance(opts, list):
+            if isinstance(opts, dict) and opts:
+                for i, (k, v) in enumerate(opts.items()):
+                    letter = str(k).strip().lower()[:1] or chr(97 + i)
+                    text = str(v).strip() if not isinstance(v, dict) else str(v.get('text') or '').strip()
+                    if text:
+                        cleaned.append({'letter': letter, 'text': text})
+            elif isinstance(opts, list):
                 for i, opt in enumerate(opts):
                     if isinstance(opt, dict):
                         letter = str(opt.get('letter') or opt.get('id') or chr(97 + i)).strip().lower()[:1]

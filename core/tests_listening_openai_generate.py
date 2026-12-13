@@ -978,6 +978,31 @@ class ListeningOpenAIRealShapeTests(TestCase):
         self.assertIn('Matching 27–30', errs[0])
         self.assertNotIn('Notes 31–40', errs[0])
 
+    def test_dict_options_and_matching_maps_normalize(self):
+        rows = _enrich_listening_questions([
+            {
+                'order': 11, 'question_type': 'mcq',
+                'question_text': 'Stem?',
+                'options': {'a': 'One', 'b': 'Two', 'c': 'Three'},
+                'correct_answer': 'b',
+            },
+            {
+                'order': 27, 'question_type': 'matching_features',
+                'question_text': 'Match',
+                'items': {'27': 'A', '28': 'B', '29': 'C', '30': 'D'},
+                'headings': {'A': 'Comment A', 'B': 'Comment B', 'C': 'Comment C',
+                             'D': 'Comment D', 'E': 'Comment E', 'F': 'Comment F'},
+                'matching_correct': {'27': 'B', '28': 'A', '29': 'D', '30': 'F'},
+            },
+        ])
+        self.assertEqual(
+            rows[0]['options'],
+            [{'letter': 'a', 'text': 'One'}, {'letter': 'b', 'text': 'Two'}, {'letter': 'c', 'text': 'Three'}],
+        )
+        self.assertEqual(rows[1]['items'][0], {'id': '27', 'text': 'A'})
+        self.assertEqual(rows[1]['headings'][0]['id'], 'a')
+        self.assertEqual(rows[1]['matching_correct']['27'], 'b')
+
     def test_infers_question_type_from_structure(self):
         rows = _enrich_listening_questions([
             {'order': 12, 'options': [{'letter': 'a', 'text': 'x'}, {'letter': 'b', 'text': 'y'}]},
